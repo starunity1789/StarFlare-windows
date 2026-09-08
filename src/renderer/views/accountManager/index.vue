@@ -30,17 +30,19 @@
     <el-card class="section-card" shadow="never">
       <div slot="header" class="card-header">
         <span>发布设置</span>
-        <el-tag v-if="isXhsPlatform && useRealBrowser" size="mini" type="success"
+        <el-tag v-if="supportsRealChrome && useRealBrowser" size="mini" type="success"
           >真实浏览器</el-tag
         >
         <el-tag v-else-if="defaultPublishToDraft" size="mini" type="warning"
           >默认草稿</el-tag
         >
       </div>
-      <!-- 小红书平台：使用真实浏览器开关 -->
-      <template v-if="isXhsPlatform">
+      <!-- 真实浏览器开关：5 个平台都支持 -->
+      <template v-if="supportsRealChrome">
         <p class="section-tip">
-          开启后将使用本机安装的 Chrome 浏览器代替内置窗口进行发布，从根源上避免小红书 AI 自动化检测。
+          开启后用本机 Chrome 代替 Electron 内置窗口发布。内置窗口的指纹更容易被识别，
+          真实浏览器才是平台眼中的常态环境。每个「工作区 × 平台」使用各自独立的
+          Chrome profile，登录态互不影响。
         </p>
         <el-form label-width="120px" class="form-block">
           <el-form-item label="使用真实浏览器">
@@ -196,6 +198,10 @@ import {
   updateAccountTreePublishSettings,
 } from "../../../shared/accountPublishSettings.js";
 import { isXhsPlatform } from "../../../shared/xhsPublishPolicy.js";
+import { VIDEO_PUBLISH_CANONICAL } from "../../../shared/publishPlatforms.js";
+
+// 真实浏览器适配器已覆盖全部 5 个视频平台
+const REAL_CHROME_PLATFORMS = VIDEO_PUBLISH_CANONICAL;
 import { buildPartition } from "../../../shared/workspace.js";
 
 export default {
@@ -222,6 +228,10 @@ export default {
   computed: {
     isXhsPlatform() {
       return isXhsPlatform(this.title);
+    },
+    /** 该平台是否支持真实浏览器发布 */
+    supportsRealChrome() {
+      return REAL_CHROME_PLATFORMS.includes(this.title);
     },
     proxyDisplay() {
       const display = getAccountProxyDisplay({ proxies: this.proxyList });
