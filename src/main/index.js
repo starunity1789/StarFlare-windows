@@ -43,6 +43,7 @@ import {
 import { destroyAccountLoginWindows } from "./services/accountLoginWindowManager";
 import { initializeElectronRuntime } from "./services/electronStartup";
 import { reportUsageTelemetry } from "./services/usageTelemetry";
+import installExternalProtocolBlocker from "./services/blockExternalProtocols";
 
 const cliMode = isCliMode(process.argv);
 
@@ -128,6 +129,8 @@ if (!cliMode) {
 
 async function startApplication() {
   try {
+    // 必须在任何窗口创建之前安装，覆盖主窗口/登录窗口/发布窗口
+    installExternalProtocolBlocker();
     await initializeElectronRuntime({ app, pie });
     // 匿名使用统计（best-effort，不阻塞启动）
     reportUsageTelemetry(app, cliMode ? "cli" : "gui").catch(() => {});

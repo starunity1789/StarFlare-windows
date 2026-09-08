@@ -744,6 +744,32 @@ async function doUpload(data, transport, queueDone, runtimeTask) {
       // Block any window.open() calls from the publish page (e.g. Juejin OAuth popups)
       win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
 
+      // 发布窗口只应停留在平台自己的 http(s) 页面上。
+      // 任何自定义协议跳转（bitbrowser:// 之类）都会让 Windows 弹出「用什么应用打开」
+      // 对话框、并把页面上下文打断，表现为 puppeteer 的 Runtime 调用超时。
+      // 这里全程记录导航链路，并直接拦掉非 http(s) 协议。
+      {
+        const tag = `[nav] ${data.partition}`;
+        win.webContents.on("will-navigate", (event, url) => {
+          const scheme = String(url).split(":")[0].toLowerCase();
+          if (scheme !== "http" && scheme !== "https") {
+            event.preventDefault();
+            console.warn(`${tag} 已拦截非 http(s) 跳转: ${url}`);
+            return;
+          }
+          console.log(`${tag} will-navigate → ${url}`);
+        });
+        win.webContents.on("will-redirect", (event, url) => {
+          console.log(`${tag} will-redirect → ${url}`);
+        });
+        win.webContents.on("did-navigate", (event, url) => {
+          console.log(`${tag} did-navigate → ${url}`);
+        });
+        win.webContents.on("did-fail-load", (event, code, desc, url) => {
+          console.warn(`${tag} 加载失败 ${code} ${desc} → ${url}`);
+        });
+      }
+
       // 站点在上传中常注册 beforeunload；用户主动关窗时二次确认，程序自动关窗见 skipCloseConfirmation。
       win.webContents.on("will-prevent-unload", (event) => {
         if (win._mmAllowCloseWithoutConfirm) {

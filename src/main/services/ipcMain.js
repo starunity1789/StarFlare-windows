@@ -275,6 +275,34 @@ export default {
         /* ignore */
       }
 
+      // 登录页同样只应停留在平台自己的 http(s) 页面上。
+      // 实测扫码登录页会尝试跳 bitbrowser:// 这类自定义协议，导致 Windows 弹出
+      // 「用什么应用打开」对话框。全程记录导航链路，并拦掉非 http(s) 协议。
+      try {
+        const tag = `[nav-login] ${partition}`;
+        win.webContents.on("will-navigate", (event, navUrl) => {
+          const scheme = String(navUrl).split(":")[0].toLowerCase();
+          if (scheme !== "http" && scheme !== "https") {
+            event.preventDefault();
+            console.warn(`${tag} 已拦截非 http(s) 跳转: ${navUrl}`);
+            return;
+          }
+          console.log(`${tag} will-navigate → ${navUrl}`);
+        });
+        win.webContents.on("will-redirect", (event, navUrl) => {
+          console.log(`${tag} will-redirect → ${navUrl}`);
+        });
+        win.webContents.on("did-navigate", (event, navUrl) => {
+          console.log(`${tag} did-navigate → ${navUrl}`);
+        });
+        // 自定义协议多数走这里：Electron 认不出的 scheme 会被当成外部协议
+        win.webContents.on("did-fail-load", (event, code, desc, navUrl) => {
+          console.warn(`${tag} 加载失败 ${code} ${desc} → ${navUrl}`);
+        });
+      } catch (_) {
+        /* ignore */
+      }
+
       try {
         await win.loadURL(url);
       } catch (e) {
