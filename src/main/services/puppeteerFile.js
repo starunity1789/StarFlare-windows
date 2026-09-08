@@ -23,6 +23,7 @@ import {
   loginPrompt,
 } from "./upLoad/platformGate.js";
 import { chromeProfileDirName, parsePartition } from "../../shared/workspace.js";
+import { humanizePage } from "./humanize/pageProxy.js";
 import { isPlatformLoginUrl } from "../../shared/platformPageState.js";
 import { normalizeVideoMetadata } from "../../shared/videoMetadata.js";
 
@@ -138,6 +139,18 @@ export function hasActivePublishTasks() {
     puppeteerTaskRuntime.getQueueSize() > 0 ||
     openPublishWindows.size > 0
   );
+}
+
+/**
+ * 从任务数据里取拟人化配置。缺省即开启，因为它对成功率没有副作用，
+ * 出问题时每一步都会退回原生实现。
+ */
+function humanizeOptionsOf(data) {
+  return {
+    enabled: data && data.humanize === false ? false : true,
+    speed: (data && data.humanizeSpeed) || "normal",
+    mouseTrail: data && data.mouseTrail === false ? false : true,
+  };
 }
 
 function isExpectedPublishUrl(data, currentUrl) {
@@ -508,7 +521,12 @@ async function doUpload(data, transport, queueDone, runtimeTask) {
       if (!handler) {
         throw new Error(`平台 ${data.pt} 暂不支持真实浏览器发布`);
       }
-      await handler(page, data, realBrowser, createAttemptTransport());
+      await handler(
+        humanizePage(page, humanizeOptionsOf(data)),
+        data,
+        realBrowser,
+        createAttemptTransport()
+      );
     } catch (err) {
       console.error(`[real-chrome][${data.pt}] 真实浏览器发布失败:`, err?.message || err);
       safeReply("puppeteerFile-done", {
@@ -937,7 +955,13 @@ async function doUpload(data, transport, queueDone, runtimeTask) {
               finishOnce();
               return;
             }
-            await action(page, data, win, createAttemptTransport(), finishOnce);
+            await action(
+              humanizePage(page, humanizeOptionsOf(data)),
+              data,
+              win,
+              createAttemptTransport(),
+              finishOnce
+            );
           } else {
             console.log(
               `尝试${currentAttempt} URL不匹配: ${currentUrl}，关闭窗口并重新尝试`
