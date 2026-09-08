@@ -24,6 +24,12 @@ import {
 } from "./upLoad/platformGate.js";
 import { chromeProfileDirName, parsePartition } from "../../shared/workspace.js";
 import { humanizePage } from "./humanize/pageProxy.js";
+import {
+  nextGapMs,
+  createBreaker,
+  outcomeOfReply,
+  formatGap,
+} from "./pacing.js";
 import { isPlatformLoginUrl } from "../../shared/platformPageState.js";
 import { normalizeVideoMetadata } from "../../shared/videoMetadata.js";
 
@@ -43,16 +49,74 @@ export function createIpcTransport(ipcEvent) {
   };
 }
 
-export function createPuppeteerTaskRuntime({ runTask }) {
+export function createPuppeteerTaskRuntime({ runTask, pacingConfig }) {
   const taskQueue = [];
   let taskBusy = false;
   let activeTask = null;
 
+  // 真正的串行发生在这个队列里：编排层只负责把任务塞进来。
+  // 所以平台之间的随机间隔与熔断都放在这一层，GUI 与 CLI 两条路径同时受益。
+  const breaker = createBreaker(pacingConfig);
+  let lastFinishedAt = 0;
+  let gapTimer = null;
+  // 间隔等待期间 taskBusy 为真但 activeTask 为空，必须单独记住这个任务，
+  // 否则「中止全部」会清掉队列却留下 taskBusy=true，队列从此卡死。
+  let pendingDuringGap = null;
+
+  const clearGapTimer = () => {
+    if (gapTimer) {
+      clearTimeout(gapTimer);
+      gapTimer = null;
+    }
+  };
+
+  /** 熔断后把排队中的任务直接回执掉，不再打开任何窗口 */
+  const drainQueueAsTripped = () => {
+    while (taskQueue.length) {
+      const item = taskQueue.shift();
+      try {
+        item.transport.reply("puppeteerFile-done", {
+          ...item.data,
+          status: false,
+          skipped: true,
+          message: breaker.reason,
+        });
+      } catch (_) {}
+      try {
+        if (typeof item.userOnFinish === "function") item.userOnFinish();
+      } catch (_) {}
+    }
+  };
+
   const processNextTask = () => {
     if (taskBusy) return;
+    if (breaker.tripped) {
+      drainQueueAsTripped();
+      return;
+    }
     const next = taskQueue.shift();
     if (!next) return;
     taskBusy = true;
+
+    // 与上一个任务之间插入随机间隔。首个任务不等待。
+    const gap = lastFinishedAt ? nextGapMs(pacingConfig) : 0;
+    if (gap > 0) {
+      console.log(
+        `[pacing] 距上一个平台完成后等待 ${formatGap(gap)} 再执行 ${next.data && next.data.pt}`
+      );
+      clearGapTimer();
+      pendingDuringGap = next;
+      gapTimer = setTimeout(() => {
+        gapTimer = null;
+        pendingDuringGap = null;
+        startTask(next);
+      }, gap);
+      return;
+    }
+    startTask(next);
+  };
+
+  const startTask = (next) => {
     let cancelHandler = null;
     let doneCalled = false;
     const runtimeTask = {
@@ -71,6 +135,7 @@ export function createPuppeteerTaskRuntime({ runTask }) {
       } finally {
         if (activeTask === runtimeTask) activeTask = null;
         taskBusy = false;
+        lastFinishedAt = Date.now();
         processNextTask();
       }
     };
@@ -85,22 +150,79 @@ export function createPuppeteerTaskRuntime({ runTask }) {
     runTask(runtimeTask, queueDone);
   };
 
+  /** 包一层 transport，从发布回执里读出成败来驱动熔断 */
+  const watchTransport = (transport, data) => ({
+    reply(channel, ...args) {
+      if (channel === "puppeteerFile-done") {
+        const outcome = outcomeOfReply(args[0]);
+        if (outcome === "success") {
+          breaker.success();
+        } else if (outcome === "failure") {
+          const msg = (args[0] && args[0].message) || "";
+          if (breaker.failure(msg)) {
+            console.warn(`[breaker] ${breaker.reason}`);
+            clearGapTimer();
+            if (pendingDuringGap) {
+              taskQueue.unshift(pendingDuringGap);
+              pendingDuringGap = null;
+              taskBusy = false;
+            }
+          }
+        }
+      }
+      return transport.reply(channel, ...args);
+    },
+  });
+
   return {
     enqueueTask(data, transport, userOnFinish) {
-      taskQueue.push({ data, transport, userOnFinish });
+      taskQueue.push({
+        data,
+        transport: watchTransport(transport, data),
+        userOnFinish,
+      });
       processNextTask();
     },
+    /** 熔断状态，供界面显示「熔断 0 / 2」 */
+    breakerSnapshot() {
+      return breaker.snapshot();
+    },
+    resetBreaker() {
+      breaker.reset();
+    },
     cancelPuppeteerTasks(reason = "上传任务已主动中断") {
+      clearGapTimer();
       const queued = taskQueue.length;
       taskQueue.splice(0, taskQueue.length);
+
+      // 卡在间隔等待里的那一个：直接回执并释放队列
+      let waiting = 0;
+      if (pendingDuringGap) {
+        waiting = 1;
+        const item = pendingDuringGap;
+        pendingDuringGap = null;
+        try {
+          item.transport.reply("puppeteerFile-done", {
+            ...item.data,
+            status: false,
+            skipped: true,
+            message: reason,
+          });
+        } catch (_) {}
+        try {
+          if (typeof item.userOnFinish === "function") item.userOnFinish();
+        } catch (_) {}
+        taskBusy = false;
+      }
+
       const active = activeTask && taskBusy ? 1 : 0;
       if (activeTask && taskBusy) {
         activeTask.cancel(reason);
       }
       return {
         active,
-        queued,
-        total: active + queued,
+        queued: queued + waiting,
+        total: active + queued + waiting,
       };
     },
     getQueueSize() {
