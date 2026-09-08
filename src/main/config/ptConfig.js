@@ -25,21 +25,6 @@ export default {
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36",
     listIndex: "https://member.bilibili.com/platform/upload-manager/article",
   },
-  百家号: {
-    index: "https://baijiahao.baidu.com/builder/rc/home",
-    upload: "https://baijiahao.baidu.com/builder/rc/edit?type=videoV2&is_from_cms=1",
-    useragent:
-      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36",
-    listIndex:
-      "https://baijiahao.baidu.com/builder/rc/content?currentPage=1&pageSize=10&search=&type=&collection=&clearBeforeFetch=false",
-  },
-  头条: {
-    index: "https://mp.toutiao.com/profile_v4/index",
-    upload: "https://mp.toutiao.com/profile_v4/xigua/upload-video",
-    useragent:
-      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36",
-    listIndex: "https://mp.toutiao.com/profile_v4/manage/content/all",
-  },
   快手: {
     index: "https://cp.kuaishou.com/profile",
     upload: "https://cp.kuaishou.com/article/publish/video?tabType=1",
@@ -61,12 +46,5 @@ export default {
     useragent:
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36",
     listIndex: "https://juejin.cn/creator/content/article/essays?status=published",
-  },
-  番茄视频: {
-    index: "https://pugc.yueduwuxian.com/fqvideo/login",
-    upload: "https://pugc.yueduwuxian.com/fqvideo/home/publish-video",
-    useragent:
-      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36",
-    listIndex: "https://pugc.yueduwuxian.com/fqvideo/home/video-list",
   },
 };

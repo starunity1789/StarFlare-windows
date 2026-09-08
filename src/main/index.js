@@ -42,7 +42,6 @@ import {
 } from "./services/puppeteerFile";
 import { destroyAccountLoginWindows } from "./services/accountLoginWindowManager";
 import { initializeElectronRuntime } from "./services/electronStartup";
-import { reportUsageTelemetry } from "./services/usageTelemetry";
 import installExternalProtocolBlocker from "./services/blockExternalProtocols";
 
 const cliMode = isCliMode(process.argv);
@@ -132,8 +131,8 @@ async function startApplication() {
     // 必须在任何窗口创建之前安装，覆盖主窗口/登录窗口/发布窗口
     installExternalProtocolBlocker();
     await initializeElectronRuntime({ app, pie });
-    // 匿名使用统计（best-effort，不阻塞启动）
-    reportUsageTelemetry(app, cliMode ? "cli" : "gui").catch(() => {});
+    // 上游会在每次启动时向作者的 GitHub Gist 上报一条匿名记录（版本/平台/架构/语言/模式）。
+    // 内容本身无害，但那是上游的装机统计，闪星者不需要，这里直接不调用。
     if (cliMode) {
       console.log("[startup] CLI 参数已识别，开始执行命令");
       const code = await runCliMain(process.argv);

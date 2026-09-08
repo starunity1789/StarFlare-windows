@@ -87,17 +87,11 @@
             </el-table-column>
             <el-table-column label="操作" width="260">
               <template slot-scope="scope">
-                <el-button
-                  v-if="canGetStatus(scope.row)"
-                  type="primary"
-                  size="mini"
-                  class="mb8"
-                  :loading="isStatusLoading(scope.row)"
-                  :disabled="isStatusLoading(scope.row)"
-                  @click="handleGetStatus(scope.row)"
-                >
-                  获取状态
-                </el-button>
+                <!-- 「获取状态」（过审回查）已移除：
+                     1) 选择器 .video-card-zQ02ng 是抖音构建哈希，早已失效；
+                     2) 它会主动打断进行中的上传并把任务标记为失败；
+                     3) 闪星者不做过审状态回查。
+                     zt/ 下的实现文件保留但不再被引用。 -->
                 <el-popconfirm
                   confirm-button-text="删除"
                   cancel-button-text="取消"
