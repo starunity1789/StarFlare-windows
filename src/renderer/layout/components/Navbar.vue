@@ -12,11 +12,104 @@
         <el-menu-item :index="mediaMenuItemIndex">媒体平台管理</el-menu-item>
       </el-menu>
       <div class="account-actions">
+        <el-button size="small" plain @click="openWorkspaceDialog">
+          <span
+            v-if="wsStore.active"
+            class="ws-dot"
+            :style="{ background: wsStore.active.color }"
+          ></span>
+          {{ wsStore.activeName || "工作区" }}
+        </el-button>
         <el-button type="primary" size="small" @click="showDialog = true">
           添加媒体账号
         </el-button>
       </div>
     </div>
+    <el-dialog
+      :visible.sync="showWsDialog"
+      title="工作区"
+      width="620px"
+      append-to-body
+      :close-on-click-modal="false"
+    >
+      <p class="tips-content" style="margin-bottom: 12px">
+        一个工作区代表一个自媒体号。登录态、浏览器身份与素材目录按工作区隔离，互不影响。
+        名字随时可改，不会影响任何平台的登录状态。
+      </p>
+
+      <el-table :data="wsStore.list" border size="small" style="width: 100%">
+        <el-table-column label="工作区" min-width="200">
+          <template slot-scope="scope">
+            <div class="ws-row">
+              <span class="ws-dot" :style="{ background: scope.row.color }"></span>
+              <el-input
+                v-if="editingWsId === scope.row.id"
+                ref="wsNameInput"
+                v-model="editingWsName"
+                size="mini"
+                maxlength="20"
+                style="width: 150px"
+                @keyup.enter.native="submitRename"
+                @blur="submitRename"
+              />
+              <span v-else class="ws-name">{{ scope.row.name }}</span>
+              <el-tag v-if="scope.row.id === wsStore.activeId" size="mini" type="success"
+                >当前</el-tag
+              >
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="标识" width="80">
+          <template slot-scope="scope">
+            <code class="ws-id">{{ scope.row.id }}</code>
+          </template>
+        </el-table-column>
+        <el-table-column label="账号" width="70" align="center">
+          <template slot-scope="scope">{{ wsAccountCount(scope.row.id) }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="220" align="right">
+          <template slot-scope="scope">
+            <el-button
+              v-if="scope.row.id !== wsStore.activeId"
+              size="mini"
+              @click="wsStore.setActive(scope.row.id)"
+              >设为当前</el-button
+            >
+            <el-button size="mini" @click="startRename(scope.row)">重命名</el-button>
+            <el-button size="mini" type="danger" plain @click="removeWs(scope.row)"
+              >删除</el-button
+            >
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <div class="ws-create">
+        <el-input
+          v-model="newWsName"
+          size="small"
+          maxlength="20"
+          :disabled="!wsStore.canAdd"
+          :placeholder="
+            wsStore.canAdd
+              ? '新工作区名称，例如 ATHOS'
+              : '已达 ' + maxWorkspaces + ' 个上限'
+          "
+          style="width: 240px"
+          @keyup.enter.native="createWs"
+        />
+        <el-button
+          type="primary"
+          size="small"
+          :disabled="!wsStore.canAdd"
+          @click="createWs"
+          >新建工作区</el-button
+        >
+        <span class="tips-content"
+          >上限 {{ maxWorkspaces }} 个，还可新建 {{ wsStore.remaining }} 个</span
+        >
+      </div>
+    </el-dialog>
+
     <el-dialog
       :visible.sync="showDialog"
       title="添加媒体账号"
@@ -101,6 +194,10 @@ export default {
       ptConfig,
       wsStore: useWorkspaceStore(),
       maxWorkspaces: MAX_WORKSPACES,
+      showWsDialog: false,
+      newWsName: "",
+      editingWsId: "",
+      editingWsName: "",
       showDialog: false,
       groupOptions: [],
       pushData: {
@@ -210,6 +307,107 @@ export default {
       }
       this.applyIsRouteFromPath(index);
     },
+    openWorkspaceDialog() {
+      this.editingWsId = "";
+      this.newWsName = "";
+      this.showWsDialog = true;
+    },
+    /** 该工作区下已添加的平台数，取自侧栏缓存的账号树 */
+    wsAccountCount(wsId) {
+      try {
+        const tree = JSON.parse(localStorage.getItem("accountTree") || "{}");
+        const group = tree[wsId];
+        return group && Array.isArray(group.children) ? group.children.length : 0;
+      } catch (e) {
+        return 0;
+      }
+    },
+    startRename(row) {
+      this.editingWsId = row.id;
+      this.editingWsName = row.name;
+      this.$nextTick(() => {
+        const el = this.$refs.wsNameInput;
+        if (el && el.focus) el.focus();
+      });
+    },
+    async submitRename() {
+      if (!this.editingWsId) return;
+      const id = this.editingWsId;
+      const name = this.editingWsName;
+      this.editingWsId = "";
+      if (!name || name === (this.wsStore.list.find((w) => w.id === id) || {}).name) {
+        return;
+      }
+      const r = await this.wsStore.rename(id, name);
+      if (!r.ok) {
+        this.$message.warning(r.message);
+        return;
+      }
+      // 侧栏标题取的是工作区名，改完要重建路由才会刷新
+      await usePermissionStore().GenerateRoutes();
+      this.$message.success("已重命名");
+    },
+    async createWs() {
+      const name = String(this.newWsName || "").trim();
+      if (!name) return;
+      const r = await this.wsStore.create(name);
+      if (!r.ok) {
+        this.$message.warning(r.message);
+        return;
+      }
+      this.newWsName = "";
+      this.$message.success(`已新建工作区 ${r.created.name}`);
+    },
+    async removeWs(row) {
+      const count = this.wsAccountCount(row.id);
+      const warn = count
+        ? `工作区「${row.name}」下有 ${count} 个平台账号，删除后这些账号会一并移除，且需要重新扫码登录。`
+        : `确定删除工作区「${row.name}」吗？`;
+      try {
+        await this.$confirm(warn, "删除工作区", {
+          confirmButtonText: "确定删除",
+          cancelButtonText: "取消",
+          type: "warning",
+        });
+      } catch (e) {
+        return;
+      }
+
+      if (count) await this.removeAccountsOfWorkspace(row.id);
+
+      const r = await this.wsStore.remove(row.id);
+      if (!r.ok) {
+        this.$message.warning(r.message);
+        return;
+      }
+      await usePermissionStore().GenerateRoutes();
+      this.refreshAccountMenuIndex();
+      this.$message.success("已删除");
+    },
+    /** 删掉该工作区名下的全部账号记录，避免留下无归属的孤儿数据 */
+    async removeAccountsOfWorkspace(wsId) {
+      let records = [];
+      try {
+        const tree = JSON.parse(localStorage.getItem("accountTree") || "{}");
+        const group = tree[wsId];
+        records = group && Array.isArray(group.children)
+          ? group.children.map((c) => c.meta).filter(Boolean)
+          : [];
+      } catch (e) {
+        records = [];
+      }
+      for (const meta of records) {
+        try {
+          await dataRequest({
+            type: "delete",
+            fileName: "account",
+            item: { id: meta.id, date: meta.date },
+          });
+        } catch (e) {
+          console.error("[workspace] 删除账号失败:", e);
+        }
+      }
+    },
     async addAccount() {
       // 下拉里 allow-create 时，值可能是「已有工作区 id」，也可能是用户新输入的名字
       const typed =
@@ -297,6 +495,37 @@ export default {
 </script>
 
 <style rel="stylesheet/scss" lang="scss" scoped>
+.ws-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: middle;
+  flex: none;
+}
+.ws-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ws-name {
+  font-weight: 500;
+}
+.ws-id {
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 12px;
+  color: #909399;
+}
+.ws-create {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid #ebeef5;
+  flex-wrap: wrap;
+}
 @import "@/styles/variables.scss";
 
 .navbar-header-fixed {
