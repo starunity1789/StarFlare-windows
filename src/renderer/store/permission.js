@@ -5,6 +5,7 @@ import router from "@/router";
 import VueRouter from "vue-router";
 
 import { constantRouterMap } from "@/router";
+import { buildPartition } from "../../shared/workspace.js";
 import {
   setAccountLoginFlag,
   clearAccountLoginFlag,
@@ -92,7 +93,7 @@ function addFetchRoute(routes) {
               });
             }
             const taskId = Date.now() + Math.random();
-            const partition = "persist:" + i.phone.split("-")[0] + i.pt;
+            const partition = buildPartition(i.phone, i.pt);
 
             ensureGetCookieDoneListener();
             ipcRenderer.send("getCookie", {

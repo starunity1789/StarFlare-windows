@@ -1,5 +1,6 @@
 import { ipcRenderer } from "electron";
 import ptConfig from "@/utils/configUrl";
+import { buildPartition } from "../../shared/workspace.js";
 
 /**
  * 统一的「打开独立 BrowserWindow 进行账号登录」入口。
@@ -25,7 +26,7 @@ export default async function openLoginWindow(item) {
 
   const partition =
     (item.partition && String(item.partition).split("-")[0]) ||
-    "persist:" + String(item.phone || "").split("-")[0] + pt;
+    buildPartition(item.phone, pt);
 
   const url = item.url || cfg.index;
   const useragent = cfg.useragent;

@@ -196,6 +196,7 @@ import {
   updateAccountTreePublishSettings,
 } from "../../../shared/accountPublishSettings.js";
 import { isXhsPlatform } from "../../../shared/xhsPublishPolicy.js";
+import { buildPartition } from "../../../shared/workspace.js";
 
 export default {
   data() {
@@ -248,7 +249,7 @@ export default {
   methods: {
     syncRouteMeta(route) {
       this.partition =
-        "persist:" + route.meta.phone.split("-")[0] + route.meta.title;
+        buildPartition(route.meta.phone, route.meta.title);
       this.urldata = route.meta;
       this.title = route.meta.title;
       this.loadProxyFromMeta();

@@ -530,6 +530,7 @@ import {
   validateVideohaoBt2 as validateVideohaoBt2Value,
 } from "@/utils/localVideoPublishBt2";
 import { normalizeVideoMetadata } from "../../shared/videoMetadata.js";
+import { buildPartition } from "../../shared/workspace.js";
 
 function fileBaseName(p) {
   if (!p) return "";
@@ -967,7 +968,7 @@ export default {
         return;
       }
       if (this.platformProductLoading[row.id]) return;
-      const partition = "persist:" + row.phone.split("-")[0] + row.pt;
+      const partition = buildPartition(row.phone, row.pt);
       this.$set(this.platformProductLoading, row.id, true);
       try {
         const result = await ipcRenderer.invoke("sph:list-window-products", {
@@ -1340,7 +1341,7 @@ export default {
 
     checkLoginStatus(i) {
       const taskId = Date.now() + Math.random();
-      const partition = "persist:" + i.phone.split("-")[0] + i.pt;
+      const partition = buildPartition(i.phone, i.pt);
       ipcRenderer.send("getCookie", {
         taskId,
         partition,
@@ -1382,7 +1383,7 @@ export default {
     },
 
     async reLogin(item) {
-      const partition = "persist:" + item.phone.split("-")[0] + item.pt;
+      const partition = buildPartition(item.phone, item.pt);
       try {
         const result = await openLoginWindow({ ...item, partition });
         if (result && result.ok === false) {
@@ -1487,7 +1488,7 @@ export default {
 
       const scheduledWriteTasks = [];
       for (let p of platforms) {
-        const partition = "persist:" + p.phone.split("-")[0] + p.pt;
+        const partition = buildPartition(p.phone, p.pt);
         const taskId = Date.now() + Math.random();
         const shouldShow = this.thisShow;
         const shouldCloseWindowAfterPublish = shouldShow
@@ -1887,7 +1888,7 @@ export default {
         });
 
         for (const p of platforms) {
-          const partition = "persist:" + p.phone.split("-")[0] + p.pt;
+          const partition = buildPartition(p.phone, p.pt);
           const taskId = Date.now() + Math.random();
           const shouldShow = this.thisShow;
           const shouldCloseWindowAfterPublish = shouldShow
