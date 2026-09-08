@@ -1,4 +1,5 @@
 import maybeClosePublishWindow from "./closeWindow.js";
+import { captureFailureScene } from "../forensics.js";
 
 /** 点击发布后等待页面跳转的时长：平台发布成功会自动跳到成功页/列表页 */
 export const PUBLISH_NAVIGATE_WAIT_MS = 5000;
@@ -85,6 +86,18 @@ export async function replyPublishOutcome({
     console.warn(
       `[publish] ${data.pt} ${PUBLISH_ABNORMAL_MESSAGE}（地址：${urlAfter}）`
     );
+    // 现场只在此刻还在，页面随后可能被关闭，必须同步抓完再继续
+    try {
+      const dir = await captureFailureScene({
+        page,
+        platform: data.pt,
+        reason: PUBLISH_ABNORMAL_MESSAGE,
+        extra: { urlBefore, urlAfter, publishMode: data.publishMode },
+      });
+      if (dir) payload.forensicsDir = dir;
+    } catch (e) {
+      console.warn("[forensics] 取证失败:", e && e.message ? e.message : e);
+    }
   }
 
   try {
