@@ -249,7 +249,7 @@ export default {
   methods: {
     syncRouteMeta(route) {
       this.partition =
-        buildPartition(route.meta.phone, route.meta.title);
+        buildPartition(route.meta.wsId, route.meta.title);
       this.urldata = route.meta;
       this.title = route.meta.title;
       this.loadProxyFromMeta();

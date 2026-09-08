@@ -27,25 +27,35 @@
       custom-class="add-account-dialog"
     >
       <el-form ref="form" :model="pushData" label-width="88px">
-        <el-form-item label="分组">
+        <el-form-item label="工作区">
           <el-select
             ref="groupSelect"
-            v-model="pushData.phone"
+            v-model="pushData.wsId"
             filterable
             allow-create
             default-first-option
             clearable
-            placeholder="选择已有分组，或输入后回车新增"
-            no-data-text="输入分组名称后回车新增"
+            :placeholder="
+              wsStore.canAdd
+                ? '选择工作区，或输入名称后回车新建'
+                : '选择工作区（已达 ' + maxWorkspaces + ' 个上限）'
+            "
+            :no-data-text="
+              wsStore.canAdd ? '输入名称后回车新建工作区' : '已达工作区数量上限'
+            "
             style="width: 100%"
           >
             <el-option
-              v-for="name in groupOptions"
-              :key="name"
-              :label="name"
-              :value="name"
+              v-for="w in wsStore.list"
+              :key="w.id"
+              :label="w.name"
+              :value="w.id"
             />
           </el-select>
+          <div class="tips-content" style="margin-top: 6px">
+            一个工作区代表一个自媒体号，登录态与浏览器身份互相隔离。最多
+            {{ maxWorkspaces }} 个，当前还可新建 {{ wsStore.remaining }} 个。
+          </div>
         </el-form-item>
         <el-form-item label="平台">
           <el-select v-model="pushData.pt" placeholder="请选择平台">
@@ -77,6 +87,8 @@ import { useAppStore } from "@/store/app";
 import dataRequest from "@/utils/dataRequest";
 import ptConfig from "@/utils/configUrl";
 import { usePermissionStore } from "@/store/permission";
+import { useWorkspaceStore } from "@/store/workspace";
+import { MAX_WORKSPACES } from "../../../shared/workspace.js";
 
 const MEDIA_MENU_NO_ACCOUNT = "__media_no_account__";
 
@@ -87,10 +99,12 @@ export default {
       activeIndex: "/",
       getAccoutIndex: "",
       ptConfig,
+      wsStore: useWorkspaceStore(),
+      maxWorkspaces: MAX_WORKSPACES,
       showDialog: false,
       groupOptions: [],
       pushData: {
-        phone: "",
+        wsId: "",
         pt: "",
         url: "",
       },
@@ -100,13 +114,13 @@ export default {
     mediaMenuItemIndex() {
       return this.getAccoutIndex || MEDIA_MENU_NO_ACCOUNT;
     },
-    // 当前分组已占用的平台，避免同一分组重复添加
+    // 当前工作区已占用的平台，避免同一工作区重复添加
     usedPtsForGroup() {
-      const phone = String(this.pushData.phone || "").trim();
-      if (!phone) return new Set();
+      const wsId = String(this.pushData.wsId || "").trim();
+      if (!wsId) return new Set();
       try {
         const tree = JSON.parse(localStorage.getItem("accountTree") || "{}");
-        const group = tree[phone];
+        const group = tree[wsId];
         if (!group || !Array.isArray(group.children)) return new Set();
         return new Set(
           group.children
@@ -134,8 +148,8 @@ export default {
       this.applyIsRouteFromPath(path);
       this.syncActiveIndexToCurrentRoute();
     },
-    "pushData.phone"() {
-      // 分组变更后，已选平台若对该分组不可用则清空
+    "pushData.wsId"() {
+      // 工作区变更后，已选平台若对该工作区不可用则清空
       if (this.pushData.pt && this.usedPtsForGroup.has(this.pushData.pt)) {
         this.pushData.pt = "";
       }
@@ -196,30 +210,47 @@ export default {
       }
       this.applyIsRouteFromPath(index);
     },
-    addAccount() {
+    async addAccount() {
+      // 下拉里 allow-create 时，值可能是「已有工作区 id」，也可能是用户新输入的名字
       const typed =
         this.$refs.groupSelect && this.$refs.groupSelect.query
           ? String(this.$refs.groupSelect.query).trim()
           : "";
-      const phone = String(this.pushData.phone || "").trim() || typed;
-      if (!phone) {
-        this.$message.warning("请选择或输入分组名称");
+      const picked = String(this.pushData.wsId || "").trim() || typed;
+      if (!picked) {
+        this.$message.warning("请选择工作区，或输入名称新建一个");
         return;
       }
       if (!this.pushData.pt) {
         this.$message.warning("请选择平台");
         return;
       }
+
+      let ws = this.wsStore.list.find((w) => w.id === picked);
+      if (!ws) {
+        // 输入的是新名字：先把工作区真正建出来
+        const created = await this.wsStore.create(picked);
+        if (!created.ok) {
+          this.$message.warning(created.message);
+          return;
+        }
+        ws = created.created;
+        this.pushData.wsId = ws.id;
+      }
+
       if (this.usedPtsForGroup.has(this.pushData.pt)) {
-        this.$message.warning("该分组已添加过此平台，请勿重复添加");
+        this.$message.warning("该工作区已添加过此平台，请勿重复添加");
         return;
       }
+
       dataRequest({
         type: "add",
         fileName: "account",
         item: {
           ...this.pushData,
-          phone,
+          // wsId 是身份，改名不影响；phone 仅留作显示兜底
+          wsId: ws.id,
+          phone: ws.name,
           url: this.ptConfig[this.pushData.pt].index,
         },
       }).then(() => {
@@ -230,7 +261,7 @@ export default {
 
         this.showDialog = false;
         this.pushData = {
-          phone: "",
+          wsId: "",
           pt: "",
           url: "",
         };

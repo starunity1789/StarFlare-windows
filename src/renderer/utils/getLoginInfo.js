@@ -40,7 +40,7 @@ export default async function (endData) {
             taskId,
             bt: "tst",
             useragent: ptConfig[j.name].useragent,
-            partition: buildPartition(j.meta.phone, j.name),
+            partition: buildPartition(j.meta.wsId, j.name),
             url: ptConfig[j.name].listIndex,
             pt: j.name + "状态",
           });

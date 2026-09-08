@@ -6,6 +6,7 @@ import VueRouter from "vue-router";
 
 import { constantRouterMap } from "@/router";
 import { buildPartition } from "../../shared/workspace.js";
+import { useWorkspaceStore } from "./workspace";
 import {
   setAccountLoginFlag,
   clearAccountLoginFlag,
@@ -61,39 +62,51 @@ function addFetchRoute(routes) {
             : {};
         const groupOrderMap = buildGroupOrderMap(raw);
 
+        // 工作区名字只作显示，随时可改；账号靠 wsId 归属，改名不影响登录态
+        const wsStore = useWorkspaceStore();
+        const wsNameOf = (id) => {
+          const w = wsStore.list.find((x) => x.id === id);
+          return w ? w.name : id;
+        };
+
         for (const item in raw) {
           const v = raw[item];
           v.forEach((i) => {
-            if (!endData[i.phone]) {
-              endData[i.phone] = {
-                path: "/accountManager/" + i.phone,
-                name: `accountManager-${i.phone}`,
+            // 没有 wsId 的是上游旧格式账号，不再归属任何工作区，直接跳过
+            if (!i.wsId) return;
+            const wsId = i.wsId;
+            const wsName = wsNameOf(wsId);
+            if (!endData[wsId]) {
+              endData[wsId] = {
+                path: "/accountManager/" + wsId,
+                name: `accountManager-${wsId}`,
                 component: Layout,
                 redirect: "accountManager",
                 meta: {
-                  title: i.phone,
-                  phone: i.phone,
+                  title: wsName,
+                  wsId,
+                  phone: wsName,
                   groupOrder: i.groupOrder,
                 },
                 children: [
                   {
                     path: i.pt,
-                    name: `${i.phone}-${i.pt}`,
+                    name: `${wsId}-${i.pt}`,
                     component: () => import("@/views/accountManager/index"),
-                    meta: { title: i.pt, ...i, date: item },
+                    meta: { title: i.pt, ...i, wsId, date: item },
                   },
                 ],
               };
             } else {
-              endData[i.phone].children.push({
+              endData[wsId].children.push({
                 path: i.pt,
-                name: `${i.phone}-${i.pt}`,
+                name: `${wsId}-${i.pt}`,
                 component: () => import("@/views/accountManager/index"),
-                meta: { title: i.pt, ...i, date: item },
+                meta: { title: i.pt, ...i, wsId, date: item },
               });
             }
             const taskId = Date.now() + Math.random();
-            const partition = buildPartition(i.phone, i.pt);
+            const partition = buildPartition(wsId, i.pt);
 
             ensureGetCookieDoneListener();
             ipcRenderer.send("getCookie", {
@@ -101,11 +114,11 @@ function addFetchRoute(routes) {
               partition,
               url: i.url,
               pt: i.pt,
-              name: `${i.phone.split("-")[0]}${i.pt}登录`,
+              name: `${wsNameOf(i.wsId)}${i.pt}登录`,
             });
             getCookieTaskHandlers.set(taskId, (data) => {
               const flagName =
-                data.flagName || `${i.phone.split("-")[0]}${i.pt}登录`;
+                data.flagName || `${wsNameOf(i.wsId)}${i.pt}登录`;
               if (data.success) {
                 if (data.result) {
                   setAccountLoginFlag(flagName, data.loginExpiresAtMs);
@@ -119,7 +132,7 @@ function addFetchRoute(routes) {
                 }
               } else {
                 clearAccountLoginFlag(flagName);
-                console.error(`[${i.phone}${i.pt}] 登录状态失败:`, data.error);
+                console.error(`[${wsNameOf(i.wsId)}${i.pt}] 登录状态失败:`, data.error);
               }
             });
           });
@@ -147,6 +160,10 @@ export const usePermissionStore = defineStore({
   actions: {
     GenerateRoutes() {
       return new Promise(async (resolve) => {
+        // 账号树按 wsId 分组、标题取工作区名，必须先把工作区读出来
+        const wsStore = useWorkspaceStore();
+        if (!wsStore.loaded) await wsStore.load();
+
         let accessedRouters = [];
         accessedRouters = await addFetchRoute(accessedRouters);
 

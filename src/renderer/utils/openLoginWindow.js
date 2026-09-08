@@ -26,7 +26,7 @@ export default async function openLoginWindow(item) {
 
   const partition =
     (item.partition && String(item.partition).split("-")[0]) ||
-    buildPartition(item.phone, pt);
+    buildPartition(item.wsId, pt);
 
   const url = item.url || cfg.index;
   const useragent = cfg.useragent;
