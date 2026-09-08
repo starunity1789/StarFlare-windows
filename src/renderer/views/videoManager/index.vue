@@ -31,6 +31,8 @@
       </div>
     </div>
 
+    <LibraryPanel />
+
     <LocalVideoPublish ref="localPublishRef" @published="loadRecords" />
 
     <div class="info-box">
@@ -127,12 +129,14 @@ import copyToClipboard from "@/utils/copy";
 import ptConfig from "@/utils/configUrl";
 import openLoginWindow from "@/utils/openLoginWindow";
 import LocalVideoPublish from "@/components/LocalVideoPublish.vue";
+import LibraryPanel from "@/components/LibraryPanel.vue";
 import { normalizeVideoRecordMetadata } from "../../../shared/videoMetadata.js";
 
 export default {
   name: "VideoManager",
   components: {
     LocalVideoPublish,
+    LibraryPanel,
   },
   data() {
     return {
