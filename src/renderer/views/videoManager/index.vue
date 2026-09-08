@@ -15,9 +15,6 @@
           <el-button type="primary" plain @click="openDirectoryPublish"
             >目录发布</el-button
           >
-          <el-button type="success" @click="openArticlePublish"
-            >发布文章</el-button
-          >
         </div>
         <div class="toolbar-right">
           <span class="toolbar-label">帮助</span>
@@ -35,7 +32,6 @@
     </div>
 
     <LocalVideoPublish ref="localPublishRef" @published="loadRecords" />
-    <LocalArticlePublish ref="articlePublishRef" @published="loadRecords" />
 
     <div class="info-box">
       <template v-for="(item, index) in dataList">
@@ -131,14 +127,12 @@ import copyToClipboard from "@/utils/copy";
 import ptConfig from "@/utils/configUrl";
 import openLoginWindow from "@/utils/openLoginWindow";
 import LocalVideoPublish from "@/components/LocalVideoPublish.vue";
-import LocalArticlePublish from "@/components/LocalArticlePublish.vue";
 import { normalizeVideoRecordMetadata } from "../../../shared/videoMetadata.js";
 
 export default {
   name: "VideoManager",
   components: {
     LocalVideoPublish,
-    LocalArticlePublish,
   },
   data() {
     return {
@@ -315,7 +309,8 @@ export default {
       return false;
     },
     canRepublish(row) {
-      return row && (row.textType === "local" || row.textType === "article");
+      // 文章发布已下线，只允许本地视频记录重发
+      return row && row.textType === "local";
     },
     async handleRepublish(row) {
       const details = (row && row.showAlltype) || [];
@@ -324,29 +319,8 @@ export default {
         return;
       }
       if (row.textType === "article") {
-        const sample = details[0] || {};
-        const failedTargets = details.filter(this.isPublishFailed).map((v) => ({
-          pt: v.pt,
-          phone: String(v.phone || "").split("-")[0],
-        }));
-        const ok = this.$refs.articlePublishRef.openRepublish({
-          sample,
-          records: details.map((v) => ({
-            id: v.id,
-            date: v.date,
-            pt: v.pt,
-            phone: String(v.phone || "").split("-")[0],
-            publishAttemptCount: Number(v.publishAttemptCount) || 1,
-            republishCount: Number(v.republishCount),
-          })),
-          failedTargets,
-        });
-        if (!ok) return;
-        if (failedTargets.length === 0) {
-          this.$message.info(
-            "未检测到失败平台，已打开发布弹窗，请手动勾选需要重发的平台。"
-          );
-        }
+        // 文章发布已下线，历史文章记录不再支持重发
+        this.$message.warning("文章发布已下线，该记录不支持重发");
         return;
       }
       let filePath = details.map((v) => v && v.filePath).find(Boolean);
@@ -714,9 +688,6 @@ export default {
     },
     async openDirectoryPublish() {
       this.$refs.localPublishRef.openDirectory();
-    },
-    openArticlePublish() {
-      this.$refs.articlePublishRef.open();
     },
 
     loadRecords() {
