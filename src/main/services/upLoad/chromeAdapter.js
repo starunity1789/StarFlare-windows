@@ -20,6 +20,8 @@ import ksHandler from "./ks.js";
 import blblHandler from "./blbl.js";
 import sphHandler from "./sph.js";
 import xhsHandler from "./xhs.js";
+import { detectVerification, waitForHumanVerification } from "./verificationGate.js";
+import { isOnPublishPage } from "./platformGate.js";
 
 /**
  * 把一个「跑在 Electron 窗口里」的发布器，包装成「跑在真实 Chrome 里」的发布器。
@@ -58,7 +60,23 @@ export function makeChromeHandler(uploader, tag) {
     try {
       await uploader(page, data, fakeWindow, event);
     } catch (err) {
-      console.error(`[${tag}] 发布流程异常:`, (err && err.message) || err);
+      const message = (err && err.message) || String(err);
+      console.error(`[${tag}] 发布流程异常:`, message);
+
+      // 发布器的耐心是按「机器点一下、页面几秒内响应」设计的，
+      // 遇到扫码验证、短信验证这类要人参与的环节必然不够用：
+      // 人还在掏手机，它已经判定「未能成功点击发布」并断开了。
+      // 这里兜一层：确认页面确实在要求人工验证，就安静等人做完，
+      // 再看发布到底有没有走通 —— 走通了就按成功回执，别把成功记成失败。
+      const recovered = await recoverFromHumanVerification({
+        page,
+        data,
+        event,
+        tag,
+        reason: message,
+      });
+      if (recovered) return;
+
       throw err;
     } finally {
       if (!disconnected) {
@@ -92,4 +110,72 @@ export function getChromeHandler(platform) {
 /** 是否支持真实 Chrome 发布 */
 export function supportsRealChrome(platform) {
   return !!HANDLERS[platform];
+}
+
+/**
+ * 发布器因等不及而报错时的兜底。
+ *
+ * 只在页面确实存在人工验证界面时介入 —— 否则老老实实把错误抛回去，
+ * 免得把真正的失败粉饰成成功。
+ *
+ * @returns {Promise<boolean>} 是否确认发布已走通并已回执
+ */
+async function recoverFromHumanVerification({ page, data, event, tag, reason }) {
+  let present = false;
+  try {
+    ({ present } = await detectVerification(page));
+  } catch (_) {
+    return false;
+  }
+  if (!present) return false;
+
+  console.log(
+    `[${tag}] 检测到平台正在要求人工验证，发布器的等待时间不够用，接管并继续等待`
+  );
+  try {
+    event.reply("puppeteerFile-progress", {
+      ...data,
+      awaitingHuman: true,
+      message: `${data.pt} 需要人工验证，请在浏览器窗口中完成`,
+    });
+  } catch (_) {}
+
+  // 离开发布页 = 发布走通了
+  const leftPublishPage = (url) => !!url && !isOnPublishPage(data.pt, url);
+
+  const result = await waitForHumanVerification({
+    page,
+    urlBefore: "",
+    isUrlChanged: leftPublishPage,
+    onTick({ elapsedMs, present: still }) {
+      if (still && elapsedMs % 30000 < 3200) {
+        console.log(
+          `[${tag}] 仍在等待人工验证（已等 ${Math.round(elapsedMs / 1000)} 秒）`
+        );
+      }
+    },
+  });
+
+  let finalUrl = "";
+  try {
+    finalUrl = String(page.url() || "");
+  } catch (_) {}
+
+  if (result === "changed" || leftPublishPage(finalUrl)) {
+    console.log(`[${tag}] 人工验证完成且已离开发布页，判定发布成功`);
+    try {
+      event.reply("puppeteerFile-done", {
+        ...data,
+        status: true,
+        publishPageUrl: finalUrl,
+        message: "人工验证后发布成功",
+      });
+    } catch (_) {}
+    return true;
+  }
+
+  console.warn(
+    `[${tag}] 人工验证结束（${result}）但仍停留在发布页，维持原错误：${reason}`
+  );
+  return false;
 }
