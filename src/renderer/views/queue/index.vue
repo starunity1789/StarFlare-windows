@@ -138,22 +138,22 @@ export default {
   justify-content: space-between;
   gap: 16px;
   padding-bottom: 12px;
-  border-bottom: 1px solid #e4e9ef;
+  border-bottom: 1px solid var(--line);
   margin-bottom: 16px;
 }
 .page-title { margin: 0; font-size: 18px; font-weight: 700; }
-.page-desc { margin: 4px 0 0; font-size: 12.5px; color: #606266; max-width: 62ch; }
+.page-desc { margin: 4px 0 0; font-size: 12.5px; color: var(--ink-2); max-width: 62ch; }
 .section-card { margin-bottom: 14px; }
 .card-header { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 13px; }
-.muted { color: #909399; font-size: 12px; font-weight: 400; margin-left: auto; }
+.muted { color: var(--ink-3); font-size: 12px; font-weight: 400; margin-left: auto; }
 .chips { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.empty { padding: 28px 0; text-align: center; color: #909399; font-size: 13px; line-height: 1.9; }
+.empty { padding: 28px 0; text-align: center; color: var(--ink-3); font-size: 13px; line-height: 1.9; }
 .running { display: flex; align-items: center; gap: 10px; }
 .foot-note {
   font-size: 11.5px;
-  color: #909399;
+  color: var(--ink-3);
   line-height: 1.7;
-  border-left: 2px solid #dcdfe6;
+  border-left: 2px solid var(--line);
   padding-left: 11px;
 }
 </style>

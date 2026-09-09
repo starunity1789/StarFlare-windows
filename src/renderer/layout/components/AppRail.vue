@@ -125,8 +125,9 @@ export default {
 <style lang="scss" scoped>
 .app-rail {
   width: 196px;
+  border-right: 1px solid var(--line);
   flex: none;
-  background: #1a2330;
+  background: var(--rail);
   padding: 12px 10px;
   display: flex;
   flex-direction: column;
@@ -139,7 +140,7 @@ export default {
   font-size: 9px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: #5d6c7f;
+  color: var(--ink-3);
   padding: 12px 8px 5px;
   display: flex;
   align-items: center;
@@ -167,7 +168,7 @@ export default {
   gap: 9px;
   padding: 8px 10px;
   border-radius: 4px;
-  color: #a9b6c6;
+  color: var(--ink-2);
   font-size: 13px;
   cursor: pointer;
   box-sizing: border-box;
@@ -184,7 +185,7 @@ export default {
 }
 .ws-item:focus-visible,
 .rail-item:focus-visible {
-  outline: 2px solid #c98a15;
+  outline: 2px solid var(--flare);
   outline-offset: -2px;
 }
 .ws-item[aria-current="true"],
@@ -194,7 +195,7 @@ export default {
   font-weight: 500;
 }
 .rail-item[aria-current="true"] .rail-ic {
-  color: #c98a15;
+  color: var(--flare);
 }
 
 .ws-dot {
@@ -212,14 +213,14 @@ export default {
   margin-left: auto;
   font-family: Consolas, monospace;
   font-size: 10px;
-  color: #5d6c7f;
+  color: var(--ink-3);
 }
 
 .rail-ic {
   width: 15px;
   display: grid;
   place-items: center;
-  color: #6d7c90;
+  color: var(--ink-3);
   flex: none;
 }
 
@@ -227,7 +228,7 @@ export default {
   margin-left: auto;
   font-family: Consolas, monospace;
   font-size: 10px;
-  background: #c4342b;
+  background: var(--bad);
   color: #fff;
   padding: 0 5px;
   border-radius: 8px;
@@ -240,7 +241,7 @@ export default {
   border-top: 1px solid rgba(255, 255, 255, 0.07);
   font-family: Consolas, monospace;
   font-size: 10px;
-  color: #5d6c7f;
+  color: var(--ink-3);
   line-height: 1.7;
 }
 </style>

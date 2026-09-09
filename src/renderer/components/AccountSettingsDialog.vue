@@ -192,18 +192,18 @@ export default {
 <style lang="scss" scoped>
 .tip {
   font-size: 12px;
-  color: #909399;
+  color: var(--ink-3);
   margin-left: 8px;
   line-height: 1.6;
 }
 .tip.ok {
-  color: #67c23a;
+  color: var(--ok);
 }
 .tip.bad {
-  color: #f56c6c;
+  color: var(--bad);
 }
 .mono {
-  font-family: Consolas, "Courier New", monospace;
+  font-family: var(--mono);
   font-size: 12px;
 }
 .chrome-row {

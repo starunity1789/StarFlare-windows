@@ -1,5 +1,6 @@
 <template>
   <div class="app-wrapper">
+    <TitleBar />
     <div class="title-strip" :style="{ background: activeColor }"></div>
     <div class="layout-body">
       <AppRail />
@@ -13,12 +14,13 @@
 <script>
 import AppMain from "./components/AppMain";
 import AppRail from "./components/AppRail";
+import TitleBar from "./components/TitleBar";
 import { useWorkspaceStore } from "@/store/workspace";
 import { useAccountsStore } from "@/store/accounts";
 
 export default {
   name: "AppLayout",
-  components: { AppMain, AppRail },
+  components: { AppMain, AppRail, TitleBar },
   computed: {
     /** 顶部那道色条取当前工作区的身份色，用来防止发错号 */
     activeColor() {
@@ -56,7 +58,7 @@ export default {
   flex: 1;
   min-width: 0;
   min-height: 0;
-  background: #f5f7fa;
+  background: var(--bg);
   overflow: hidden;
   display: flex;
   flex-direction: column;

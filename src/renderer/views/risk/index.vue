@@ -271,7 +271,7 @@ export default {
   justify-content: space-between;
   gap: 16px;
   padding-bottom: 12px;
-  border-bottom: 1px solid #e4e9ef;
+  border-bottom: 1px solid var(--line);
   margin-bottom: 16px;
 }
 .page-title {
@@ -282,7 +282,7 @@ export default {
 .page-desc {
   margin: 4px 0 0;
   font-size: 12.5px;
-  color: #606266;
+  color: var(--ink-2);
   max-width: 62ch;
 }
 .section-card {
@@ -296,17 +296,17 @@ export default {
   font-weight: 600;
 }
 .idx {
-  font-family: Consolas, monospace;
+  font-family: var(--mono);
   font-size: 10px;
-  color: #b88230;
-  border: 1px solid #f0dcb0;
-  background: #fdf6ec;
+  color: var(--flare);
+  border: 1px solid var(--flare-line);
+  background: var(--flare-soft);
   padding: 1px 6px;
   border-radius: 3px;
 }
 .muted {
   margin-left: auto;
-  color: #909399;
+  color: var(--ink-3);
   font-size: 11px;
   font-weight: 400;
 }
@@ -315,7 +315,7 @@ export default {
   align-items: flex-start;
   gap: 16px;
   padding: 12px 0;
-  border-bottom: 1px solid #f2f6fc;
+  border-bottom: 1px solid var(--line-soft);
 }
 .opt:last-child {
   border-bottom: none;
@@ -330,7 +330,7 @@ export default {
 }
 .opt-desc {
   font-size: 11.5px;
-  color: #909399;
+  color: var(--ink-3);
   margin-top: 3px;
   line-height: 1.6;
   max-width: 58ch;
@@ -344,12 +344,12 @@ export default {
 }
 .sep,
 .unit {
-  color: #909399;
+  color: var(--ink-3);
   font-size: 12px;
 }
 .section-tip {
   font-size: 12.5px;
-  color: #606266;
+  color: var(--ink-2);
   line-height: 1.7;
   margin: 0 0 8px;
 }

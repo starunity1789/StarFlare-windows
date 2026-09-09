@@ -382,7 +382,7 @@ export default {
   gap: 16px;
   flex-wrap: wrap;
   padding-bottom: 12px;
-  border-bottom: 1px solid #e4e9ef;
+  border-bottom: 1px solid var(--line);
   margin-bottom: 16px;
 }
 .page-title {
@@ -393,7 +393,7 @@ export default {
 .page-desc {
   margin: 4px 0 0;
   font-size: 12.5px;
-  color: #606266;
+  color: var(--ink-2);
   max-width: 60ch;
 }
 .header-actions {
@@ -409,7 +409,7 @@ export default {
   gap: 10px;
 }
 .muted {
-  color: #909399;
+  color: var(--ink-3);
   font-size: 12px;
 }
 .dot {
@@ -424,7 +424,7 @@ export default {
   align-items: center;
   gap: 10px;
   padding: 9px 0;
-  border-bottom: 1px solid #f2f6fc;
+  border-bottom: 1px solid var(--line-soft);
 }
 .ws-row:last-of-type {
   border-bottom: none;
@@ -435,9 +435,9 @@ export default {
 }
 .ws-id,
 .mono {
-  font-family: Consolas, "Courier New", monospace;
+  font-family: var(--mono);
   font-size: 12px;
-  color: #909399;
+  color: var(--ink-3);
 }
 .mono.small {
   font-size: 11px;
@@ -454,7 +454,7 @@ export default {
   align-items: center;
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px solid #ebeef5;
+  border-top: 1px solid var(--line);
 }
 .pt-name {
   font-weight: 500;
@@ -462,7 +462,7 @@ export default {
 .empty {
   padding: 28px 0;
   text-align: center;
-  color: #909399;
+  color: var(--ink-3);
   font-size: 13px;
 }
 </style>

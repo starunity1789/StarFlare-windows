@@ -388,9 +388,9 @@ export default {
   gap: 8px;
 }
 .root-path {
-  font-family: Consolas, "Courier New", monospace;
+  font-family: var(--mono);
   font-size: 12px;
-  color: #909399;
+  color: var(--ink-3);
   max-width: 360px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -404,7 +404,7 @@ export default {
 }
 .tips {
   font-size: 12px;
-  color: #909399;
+  color: var(--ink-3);
 }
 .ep-title {
   font-weight: 500;
@@ -415,7 +415,7 @@ export default {
 .lib-empty {
   padding: 28px 0;
   text-align: center;
-  color: #909399;
+  color: var(--ink-3);
   font-size: 13px;
 }
 .ov-dot {
@@ -423,34 +423,34 @@ export default {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: #e6a23c;
+  background: var(--flare);
   vertical-align: middle;
   margin-left: 4px;
 }
 .dupe-box {
   margin-top: 8px;
   padding: 10px 12px;
-  border: 1px solid #f0dcb0;
-  background: #fdf6ec;
+  border: 1px solid var(--flare-line);
+  background: var(--flare-soft);
   border-radius: 4px;
 }
 .dupe-title {
   font-size: 12px;
   font-weight: 600;
-  color: #b88230;
+  color: var(--flare);
   margin-bottom: 6px;
 }
 .dupe-line {
   display: flex;
   gap: 10px;
   font-size: 12px;
-  color: #606266;
+  color: var(--ink-2);
   line-height: 1.8;
 }
 .dupe-pct {
-  font-family: Consolas, monospace;
+  font-family: var(--mono);
   font-weight: 600;
-  color: #b88230;
+  color: var(--flare);
   min-width: 40px;
 }
 </style>
