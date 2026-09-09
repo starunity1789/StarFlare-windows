@@ -49,6 +49,9 @@ export function createIpcTransport(ipcEvent) {
   };
 }
 
+/** 上一个任务结束后多久之内，仍视为同一批连续发布 */
+const BATCH_WINDOW_MS = 2 * 60 * 1000;
+
 export function createPuppeteerTaskRuntime({ runTask, pacingConfig }) {
   const taskQueue = [];
   let taskBusy = false;
@@ -98,8 +101,12 @@ export function createPuppeteerTaskRuntime({ runTask, pacingConfig }) {
     if (!next) return;
     taskBusy = true;
 
-    // 与上一个任务之间插入随机间隔。首个任务不等待。
-    const gap = lastFinishedAt ? nextGapMs(pacingConfig) : 0;
+    // 与上一个任务之间插入随机间隔。
+    // 只在「同一批连续发布」内生效：上一个任务刚结束不久，说明这是批次里的
+    // 下一个平台。若隔了很久才手动点发布，那是一次独立操作，不该干等几分钟。
+    const inSameBatch =
+      lastFinishedAt && Date.now() - lastFinishedAt <= BATCH_WINDOW_MS;
+    const gap = inSameBatch ? nextGapMs(pacingConfig) : 0;
     if (gap > 0) {
       console.log(
         `[pacing] 距上一个平台完成后等待 ${formatGap(gap)} 再执行 ${next.data && next.data.pt}`
@@ -545,8 +552,12 @@ async function doUpload(data, transport, queueDone, runtimeTask) {
         userDataDir: chromeDataDir,
         ignoreDefaultArgs: ["--enable-automation"],
         args: [
-          "--no-sandbox",
-          "--disable-setuid-sandbox",
+          // --no-sandbox / --disable-setuid-sandbox 是 Linux 专用参数，
+          // 在 Windows 上只会让 Chrome 顶部弹出「您使用的是不受支持的命令行标记」
+          // 横幅并降低安全性，这里按平台区分。
+          ...(process.platform === "linux"
+            ? ["--no-sandbox", "--disable-setuid-sandbox"]
+            : []),
           "--disable-blink-features=AutomationControlled",
           "--no-first-run",
           "--no-default-browser-check",
@@ -567,12 +578,32 @@ async function doUpload(data, transport, queueDone, runtimeTask) {
         window.chrome.runtime = window.chrome.runtime || {};
       });
 
-      // 5. 导航到发布页
+      // 5. 导航到发布页。
+      //    这里【绝不能】让超时抛出去：未登录的 profile 上，平台首页经常长时间
+      //    挂起不 commit，一抛错就直接结束任务，用户永远等不到「请登录」的提示，
+      //    表现就是「Chrome 开着一个空白页，什么都没发生」。
+      //    超时就当作「还没到发布页」，交给下面的登录轮询处理。
       console.log(`[real-chrome][${data.pt}] 导航到发布页:`, data.url);
-      await page.goto(data.url, {
-        waitUntil: "domcontentloaded",
-        timeout: 60000,
-      });
+      try {
+        await page.goto(data.url, {
+          waitUntil: "domcontentloaded",
+          timeout: 30000,
+        });
+      } catch (navErr) {
+        console.warn(
+          `[real-chrome][${data.pt}] 导航未在 30 秒内完成（${
+            (navErr && navErr.message) || navErr
+          }），继续按未登录处理`
+        );
+      }
+
+      // 诊断：Chrome 里到底开了几个标签、分别在哪
+      try {
+        const all = await realBrowser.pages();
+        console.log(
+          `[real-chrome][${data.pt}] 标签数=${all.length} 当前页=${page.url()}`
+        );
+      } catch (_) {}
 
       // 6. 检测登录状态：如果被重定向到登录页，提示用户登录
       const LOGIN_WAIT_TIMEOUT = 5 * 60 * 1000;

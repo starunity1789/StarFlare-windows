@@ -1298,15 +1298,19 @@ export default {
     },
 
     formatAccountTree(rawTree) {
-      return Object.keys(rawTree).map((phone) => {
-        const node = rawTree[phone];
+      return Object.keys(rawTree).map((wsId) => {
+        const node = rawTree[wsId];
         return {
-          id: phone,
-          title: phone,
+          id: wsId,
+          // 分组标题取工作区当前显示名，改名后这里也跟着变
+          title: (node.meta && node.meta.title) || wsId,
+          wsId,
           children: (node.children || []).map((child) => ({
             id: child.meta.id,
             pt: child.meta.pt,
-            phone: child.meta.phone.split("-")[0],
+            // wsId 是登录态与 Chrome profile 的身份来源，丢了会拼出 persist::平台
+            wsId: child.meta.wsId || wsId,
+            phone: String(child.meta.phone || "").split("-")[0],
             date: child.meta.date,
             url: child.meta.url,
             // 透传账号"默认发布到草稿"设置，让 resolveEffectivePublishMode 能识别
@@ -1316,7 +1320,7 @@ export default {
             proxyDisplay: getAccountProxyDisplay(child.meta.proxy),
             proxyEnabled: isAccountProxyEnabled(child.meta.proxy),
             loggedIn: (() => {
-              const name = `${child.meta.phone.split("-")[0]}${
+              const name = `${(node.meta && node.meta.title) || wsId}${
                 child.meta.pt
               }登录`;
               if (isAccountLoginFlagSet(name)) return true;

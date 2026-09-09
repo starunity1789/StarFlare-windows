@@ -189,7 +189,17 @@ export function removeWorkspace(state, id) {
  * @returns {string} 形如 persist:ws1:抖音
  */
 export function buildPartition(workspaceId, platform) {
-  return `persist:${String(workspaceId || "")}:${String(platform || "")}`;
+  const ws = String(workspaceId || "").trim();
+  if (!ws) {
+    // 空 id 会拼出 persist::平台 —— 登录态存在别处、Chrome profile 变成空目录，
+    // 现象是「明明登录了却一直掉线」。这类调用一定是上游数据没带 wsId，
+    // 必须当场喊出来，而不是悄悄产生一个错误的 partition。
+    console.error(
+      `[workspace] buildPartition 收到空的工作区 id（平台=${platform}）。` +
+        `调用方的数据缺少 wsId，这会导致登录态对不上。`
+    );
+  }
+  return `persist:${ws}:${String(platform || "")}`;
 }
 
 /**
