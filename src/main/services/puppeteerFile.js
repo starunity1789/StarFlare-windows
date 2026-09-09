@@ -23,6 +23,7 @@ import {
   loginPrompt,
 } from "./upLoad/platformGate.js";
 import { chromeProfileDirName, parsePartition } from "../../shared/workspace.js";
+import { bridgeLoginState } from "./upLoad/cookieBridge.js";
 import { humanizePage } from "./humanize/pageProxy.js";
 import {
   nextGapMs,
@@ -558,7 +559,10 @@ async function doUpload(data, transport, queueDone, runtimeTask) {
           ...(process.platform === "linux"
             ? ["--no-sandbox", "--disable-setuid-sandbox"]
             : []),
-          "--disable-blink-features=AutomationControlled",
+          // 不要加 --disable-blink-features=AutomationControlled：
+          // Chrome 152 已把它列为「不受支持的命令行标记」，会在页面顶部挂出
+          // 一条黄色横幅，等于主动宣告这是个被改造过的浏览器 —— 本意是藏，
+          // 结果反而更显眼。navigator.webdriver 由 stealth 插件负责抹掉。
           "--no-first-run",
           "--no-default-browser-check",
         ],
@@ -577,6 +581,19 @@ async function doUpload(data, transport, queueDone, runtimeTask) {
         if (!window.chrome) window.chrome = {};
         window.chrome.runtime = window.chrome.runtime || {};
       });
+
+      // 4.5 把 Electron 扫码窗口里的登录态搬进来。
+      //     不做这一步的话，Chrome 每次都是全新未登录的浏览器，一打开就跳到
+      //     平台登录页 —— 而登录页恰恰是平台风控最严的地方。
+      //     必须在导航之前注入，否则服务端会下发 Set-Cookie 把它覆盖掉。
+      try {
+        await bridgeLoginState(page, data.partition, data.pt);
+      } catch (e) {
+        console.warn(
+          `[cookie-bridge] ${data.pt} 桥接登录态失败，继续按未登录处理:`,
+          (e && e.message) || e
+        );
+      }
 
       // 5. 导航到发布页。
       //    这里【绝不能】让超时抛出去：未登录的 profile 上，平台首页经常长时间
