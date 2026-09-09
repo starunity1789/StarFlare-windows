@@ -551,7 +551,14 @@ async function doUpload(data, transport, queueDone, runtimeTask) {
         executablePath: chromePath,
         headless: false,
         userDataDir: chromeDataDir,
-        ignoreDefaultArgs: ["--enable-automation"],
+        // --enable-automation 会让页面顶部出现「正受到自动测试软件控制」；
+        // --enable-blink-features=IdleDetection 是 puppeteer 的默认参数，
+        // Chrome 152 把它算作「不受支持的命令行标记」并挂出黄色横幅，
+        // 等于替我们宣告这是台被改造过的浏览器，一并忽略掉。
+        ignoreDefaultArgs: [
+          "--enable-automation",
+          "--enable-blink-features=IdleDetection",
+        ],
         args: [
           // --no-sandbox / --disable-setuid-sandbox 是 Linux 专用参数，
           // 在 Windows 上只会让 Chrome 顶部弹出「您使用的是不受支持的命令行标记」
@@ -601,18 +608,38 @@ async function doUpload(data, transport, queueDone, runtimeTask) {
       //    表现就是「Chrome 开着一个空白页，什么都没发生」。
       //    超时就当作「还没到发布页」，交给下面的登录轮询处理。
       console.log(`[real-chrome][${data.pt}] 导航到发布页:`, data.url);
-      try {
-        await page.goto(data.url, {
-          waitUntil: "domcontentloaded",
-          timeout: 30000,
+      // 平台首页资源多，domcontentloaded 常常迟迟不来，但地址其实早就到位了。
+      // 这里一边导航一边轮询地址：到了发布页就立刻往下走，不白等满 30 秒。
+      const NAV_TIMEOUT_MS = 30000;
+      const navigation = page
+        .goto(data.url, { waitUntil: "domcontentloaded", timeout: NAV_TIMEOUT_MS })
+        .catch((navErr) => {
+          console.warn(
+            `[real-chrome][${data.pt}] 导航未在 ${NAV_TIMEOUT_MS / 1000} 秒内完成（${
+              (navErr && navErr.message) || navErr
+            }），改为按当前地址判断`
+          );
         });
-      } catch (navErr) {
-        console.warn(
-          `[real-chrome][${data.pt}] 导航未在 30 秒内完成（${
-            (navErr && navErr.message) || navErr
-          }），继续按未登录处理`
-        );
-      }
+      const urlSettled = (async () => {
+        const deadline = Date.now() + NAV_TIMEOUT_MS;
+        while (Date.now() < deadline) {
+          await new Promise((r) => setTimeout(r, 500));
+          if (finished) return;
+          let u = "";
+          try {
+            u = String(page.url() || "");
+          } catch (_) {
+            return;
+          }
+          if (isOnPublishPage(data.pt, u)) {
+            console.log(
+              `[real-chrome][${data.pt}] 地址已到发布页，不再等待页面完全加载`
+            );
+            return;
+          }
+        }
+      })();
+      await Promise.race([navigation, urlSettled]);
 
       // 诊断：Chrome 里到底开了几个标签、分别在哪
       try {
