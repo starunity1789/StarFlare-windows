@@ -185,13 +185,11 @@ async function selectBlblCreativeStatement(page, data) {
 async function resolveBlblUploadInput(page) {
   const deadline = Date.now() + WAIT_SELECTOR_APPEAR_MS;
   while (Date.now() < deadline) {
-    // 1) 上游原本的选择器
-    const legacy = await page.$('.bcc-upload input[type="file"]');
-    if (legacy) {
-      console.log('[blbl] 命中上游选择器 .bcc-upload input[type="file"]');
-      return legacy;
-    }
-    // 2) 改版后的结构：按 accept 判断哪个才是收视频的
+    // 1) 先按 accept 认「收视频的那个」。
+    //    投稿页上有两个 input[type=file]，另一个只收 .txt 字幕；
+    //    上游的 `.bcc-upload input[type="file"]` 取的是第一个匹配项，
+    //    实测会命中字幕框 —— 视频塞进去，页面毫无反应且没有任何报错。
+    //    所以按语义挑选优先于照顾上游写法。
     const inputs = await page.$$('input[type="file"]');
     for (const input of inputs) {
       const accept = await page.evaluate(
@@ -202,6 +200,14 @@ async function resolveBlblUploadInput(page) {
         console.log(`[blbl] 命中视频文件输入框，accept=${accept.slice(0, 40)}…`);
         return input;
       }
+    }
+    // 2) 兜底：页面结构再变时退回上游选择器，总比什么都不做强
+    const legacy = await page.$('.bcc-upload input[type="file"]');
+    if (legacy) {
+      console.warn(
+        '[blbl] 未按 accept 找到视频输入框，退回上游选择器 .bcc-upload input[type="file"]'
+      );
+      return legacy;
     }
     await page.waitForTimeout(1000);
   }
