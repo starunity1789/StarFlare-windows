@@ -16,18 +16,6 @@
             >目录发布</el-button
           >
         </div>
-        <div class="toolbar-right">
-          <span class="toolbar-label">帮助</span>
-          <el-button type="warning" plain @click="openFeedback"
-            >问题反馈</el-button
-          >
-          <el-button type="warning" plain @click="openQQGroup"
-            >加入作者QQ群</el-button
-          >
-          <el-button type="danger" plain @click="openGitHubStar"
-            >⭐ GitHub Star</el-button
-          >
-        </div>
       </div>
     </div>
 
@@ -672,18 +660,6 @@ export default {
       }
       this.loadRecords();
     },
-    openFeedback() {
-      window.open("https://wj.qq.com/s2/26701780/6de3/", "_blank");
-    },
-    openQQGroup() {
-      window.open(
-        "https://qm.qq.com/cgi-bin/qm/qr?k=NLsaKNd7gqbOeW_JXNg7bRreFtcLKXmp&jump_from=webapi&authKey=Nd/DrSrJWaH+Nip9gEIGse4LdHWpLkp8bVfcKwinOk4hI8XfNTDvGf/smQgZvWHT",
-        "_blank"
-      );
-    },
-    openGitHubStar() {
-      window.open("https://github.com/hanliang97/MatrixMedia", "_blank");
-    },
     async selectVideoFile() {
       const path = await ipcRenderer.invoke("dialog:openVideoFile");
       if (path) {
@@ -878,8 +854,7 @@ export default {
   gap: 12px;
 }
 
-.toolbar-left,
-.toolbar-right {
+.toolbar-left {
   display: flex;
   align-items: center;
   flex-wrap: wrap;

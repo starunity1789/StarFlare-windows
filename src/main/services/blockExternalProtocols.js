@@ -150,9 +150,9 @@ export default function installExternalProtocolBlocker() {
     } catch (_) {
       /* Electron < 22 没有这个事件 */
     }
-    // 注意：不接管 setWindowOpenHandler。主界面的「问题反馈」「GitHub Star」
-    // 依赖正常的 window.open，全局拒绝会把它们一起打掉；
-    // 发布窗口与登录窗口上游已各自设过 deny 处理。
+    // 注意：不接管 setWindowOpenHandler。这里只负责挡自定义协议探测，
+    // window.open 的策略归各窗口自己管——发布窗口与登录窗口上游已各自设过
+    // deny 处理，在这里再加一层全局拒绝只会让排查变复杂。
   });
 
   console.log(

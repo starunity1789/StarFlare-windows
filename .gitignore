@@ -143,3 +143,6 @@ dist
 
 /src/main/server/data
 .claude/
+
+# 本机安装/试装目录，不入库
+TEST/

@@ -170,9 +170,16 @@ function onAppReady() {
       }
     });
 
-    const iconPath = path.join(__static, "logo.png");
-    console.log(iconPath);
+    // 托盘图标：Windows 托盘只取 16/24/32px，直接喂 512px 的 png 会被一步缩糊，
+    // 改用多尺寸 ico 让系统自己挑档；其余平台仍走 png。
+    const iconPath = path.join(
+      __static,
+      process.platform === "win32" ? "logo.ico" : "logo.png"
+    );
     let icon = nativeImage.createFromPath(iconPath);
+    if (icon.isEmpty()) {
+      icon = nativeImage.createFromPath(path.join(__static, "logo.png"));
+    }
     if (process.platform === "darwin" && !icon.isEmpty()) {
       const scale = screen.getPrimaryDisplay().scaleFactor || 1;
       const target = Math.round(10 * scale);
@@ -302,7 +309,7 @@ function onAppReady() {
     ]);
 
     tray.setContextMenu(contextMenu);
-    tray.setToolTip("矩媒");
+    tray.setToolTip("闪星者");
     tray.on("click", () => {
       win.isVisible() ? win.hide() : win.show();
     });
