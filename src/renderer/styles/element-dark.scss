@@ -419,3 +419,107 @@
 .el-popconfirm__main {
   color: var(--ink);
 }
+
+/* ──────────────────────────────────────────────
+ * 第三轮：按 Element 源码里所有「设白底」的规则逐条对齐。
+ *
+ * 上两轮是凭观察补，难免漏。这次直接从 element-ui 的 index.css 里
+ * 把设成 #fff 的选择器全部捞出来对照，共 33 条，逐一覆盖。
+ * 最扎眼的 .el-table tr 就在其中 —— 表格行平时是白的，
+ * 只有悬停时才被我的 hover 规则改深，正好是反的。
+ * ────────────────────────────────────────────── */
+
+.el-table tr {
+  background: var(--surface);
+}
+.el-table th.el-table__cell,
+.el-table td.el-table__cell {
+  background-color: transparent;
+}
+.el-table th.el-table__cell {
+  background: var(--surface-2);
+}
+.el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell {
+  background: var(--surface-2);
+}
+.el-table__fixed-right-patch,
+.el-table-filter {
+  background: var(--surface-2);
+  border-color: var(--line);
+}
+
+/* plain 标签：默认是白底 + 彩色描边 */
+.el-tag--plain,
+.el-tag--plain.el-tag--info {
+  background: var(--surface-3);
+  border-color: var(--line);
+  color: var(--ink-2);
+}
+.el-tag--plain.el-tag--success {
+  background: var(--ok-soft);
+  border-color: #1f4736;
+  color: var(--ok);
+}
+.el-tag--plain.el-tag--warning {
+  background: var(--flare-soft);
+  border-color: var(--flare-line);
+  color: var(--flare);
+}
+.el-tag--plain.el-tag--danger {
+  background: var(--bad-soft);
+  border-color: #5a2a23;
+  color: var(--bad);
+}
+
+/* 按钮的按下与禁用态 */
+.el-button.is-plain:active {
+  background: var(--surface-3);
+  border-color: var(--flare);
+  color: var(--flare);
+}
+.el-button.is-disabled.is-plain,
+.el-button.is-disabled.is-plain:focus,
+.el-button.is-disabled.is-plain:hover {
+  background: var(--surface);
+  border-color: var(--line-soft);
+  color: var(--ink-3);
+}
+
+/* 下拉、开关、分页里的白 */
+.el-select-dropdown.is-multiple .el-select-dropdown__item.selected {
+  background: var(--surface-3);
+  color: var(--flare);
+}
+.el-select-dropdown__item.is-disabled:hover {
+  background: transparent;
+}
+.el-switch__core::after {
+  background-color: var(--ink);
+}
+.el-pagination button:disabled {
+  background: var(--surface-2);
+  color: var(--ink-3);
+}
+
+/* 带边框的标签页 */
+.el-tabs--border-card {
+  background: var(--surface);
+  border-color: var(--line);
+}
+.el-tabs--border-card > .el-tabs__header {
+  background: var(--surface-2);
+  border-bottom-color: var(--line);
+}
+.el-tabs--border-card > .el-tabs__header .el-tabs__item.is-active {
+  background: var(--surface);
+  border-left-color: var(--line);
+  border-right-color: var(--line);
+  color: var(--flare);
+}
+
+/* 输入框内部的滚动条槽 */
+.el-input::-webkit-scrollbar-corner,
+.el-input::-webkit-scrollbar-track,
+.el-input::-webkit-scrollbar-track-piece {
+  background: var(--surface-2);
+}
