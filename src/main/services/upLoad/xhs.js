@@ -510,6 +510,16 @@ export default async function (page, data, window, event) {
         clickedOk = true;
         break;
       }
+      // 【闪星者补丁】实测小红书发布成功后 xhs-publish-btn 依然留在页面上，
+      // 只看宿主是否消失会把成功判成失败，进而再点一次「发布」，有发出重复笔记的风险。
+      // 这里补上上游已经声明却一直没用到的 urlBefore：地址变了就是确实发出去了。
+      // 该判断只会阻止多余的点击，不会导致漏发 —— 地址没变仍按原逻辑重试。
+      const urlNow = readPageUrl(page);
+      if (urlBefore && urlNow && urlNow !== urlBefore) {
+        console.log(`[xhs] 页面已跳转（${urlNow}），发布动作生效，不再重复点击`);
+        clickedOk = true;
+        break;
+      }
     }
 
     if (!clickedOk) {
