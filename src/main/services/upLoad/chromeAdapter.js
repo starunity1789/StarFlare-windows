@@ -57,6 +57,11 @@ export function makeChromeHandler(uploader, tag) {
       _mmAllowCloseWithoutConfirm: false,
     };
 
+    // 发布前先看一眼页面上真正存在什么：上游发布器一旦卡在某个选择器上，
+    // 日志里只会安静地停住，没有任何线索。这份探针成本极低，却能直接看出
+    // 平台改版后文件输入框和按钮变成了什么样。
+    await probePublishPage(page, tag);
+
     try {
       await uploader(page, data, fakeWindow, event);
     } catch (err) {
@@ -212,4 +217,61 @@ function replySuccess(event, data, url, message) {
       message,
     });
   } catch (_) {}
+}
+
+/**
+ * 发布页探针：记录文件输入框与主要按钮的真实形态。
+ * 只读、只记日志，任何异常都吞掉，绝不影响发布。
+ */
+async function probePublishPage(page, tag) {
+  try {
+    const info = await page.evaluate(() => {
+      const clean = (t) => String(t || "").replace(/\s+/g, " ").trim();
+      const describe = (el) => {
+        const cls =
+          typeof el.className === "string" ? el.className.slice(0, 80) : "";
+        const r = el.getBoundingClientRect();
+        return {
+          tag: el.tagName.toLowerCase(),
+          id: el.id || "",
+          cls,
+          name: el.getAttribute("name") || "",
+          accept: el.getAttribute("accept") || "",
+          hidden: r.width === 0 && r.height === 0,
+          parentCls:
+            el.parentElement && typeof el.parentElement.className === "string"
+              ? el.parentElement.className.slice(0, 80)
+              : "",
+        };
+      };
+      const fileInputs = [...document.querySelectorAll('input[type="file"]')].map(
+        describe
+      );
+      const buttons = [];
+      for (const el of document.querySelectorAll(
+        'button, [role="button"], .bcc-button, [class*="btn"]'
+      )) {
+        const text = clean(el.textContent);
+        if (!text || text.length > 12) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 && r.height === 0) continue;
+        buttons.push({
+          text,
+          cls:
+            typeof el.className === "string" ? el.className.slice(0, 60) : "",
+        });
+        if (buttons.length >= 12) break;
+      }
+      return { url: location.href, fileInputs, buttons };
+    });
+
+    console.log(
+      `[${tag}] 页面探针 file-input=${info.fileInputs.length} → ${JSON.stringify(
+        info.fileInputs
+      )}`
+    );
+    console.log(`[${tag}] 页面探针 按钮 → ${JSON.stringify(info.buttons)}`);
+  } catch (e) {
+    console.warn(`[${tag}] 页面探针失败:`, (e && e.message) || e);
+  }
 }

@@ -371,7 +371,7 @@ export default {
         this.$route.meta.useRealBrowser = settings.useRealBrowser;
         this.blblCategory = settings.blblCategory;
         this.$route.meta.blblCategory = settings.blblCategory;
-        this.syncAccountTreePublishSettings(settings.defaultPublishToDraft, settings.useRealBrowser);
+        this.syncAccountTreePublishSettings(settings);
         this.$message.success("发布设置已保存");
       } catch (e) {
         this.$message.error(
@@ -381,15 +381,19 @@ export default {
         this.savingPublishSettings = false;
       }
     },
-    syncAccountTreePublishSettings(defaultPublishToDraft, useRealBrowser) {
+    /**
+     * 同步到侧栏缓存的账号树。发布弹窗读的就是这份缓存，
+     * 漏传字段会导致「设置里改了、发布时没生效」。
+     * 所以这里整份 settings 传进去，别再逐个列参数。
+     */
+    syncAccountTreePublishSettings(settings) {
       try {
         const raw = localStorage.getItem("accountTree");
         const tree = raw ? JSON.parse(raw) : {};
         const nextTree = updateAccountTreePublishSettings(tree, {
           phone: this.urldata.phone,
           pt: this.title,
-          defaultPublishToDraft,
-          useRealBrowser,
+          ...settings,
         });
         localStorage.setItem("accountTree", JSON.stringify(nextTree));
       } catch (e) {
