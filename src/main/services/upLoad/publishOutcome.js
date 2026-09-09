@@ -1,5 +1,9 @@
 import maybeClosePublishWindow from "./closeWindow.js";
 import { captureFailureScene } from "../forensics.js";
+import {
+  detectVerification,
+  waitForHumanVerification,
+} from "./verificationGate.js";
 
 /** 点击发布后等待页面跳转的时长：平台发布成功会自动跳到成功页/列表页 */
 export const PUBLISH_NAVIGATE_WAIT_MS = 5000;
@@ -66,10 +70,48 @@ export async function replyPublishOutcome({
 }) {
   await delay(page, waitMs);
 
-  const urlAfter = readPageUrl(page);
+  let urlAfter = readPageUrl(page);
+  const changed = (url) =>
+    !!urlBefore && !!url && normalizeUrl(url) !== normalizeUrl(urlBefore);
+
+  // 地址没变时，先看看是不是平台在要求人工验证（短信验证码 / 人脸 / 滑块）。
+  // 人正在手机上收验证码，页面当然不会跳转 —— 这时候宣布「发布异常」既不准确，
+  // 又会连带触发熔断。检测到验证界面就安静地等人做完。
+  if (!isDraftMode && !changed(urlAfter)) {
+    const { present, hint } = await detectVerification(page);
+    if (present) {
+      console.log(
+        `[verify] ${data.pt} 平台要求人工验证，暂停判定并等待：${hint}`
+      );
+      try {
+        event.reply("puppeteerFile-progress", {
+          ...data,
+          awaitingHuman: true,
+          message: `${data.pt} 需要人工验证，请在窗口中完成`,
+        });
+      } catch (_) {}
+
+      const result = await waitForHumanVerification({
+        page,
+        urlBefore,
+        isUrlChanged: changed,
+        onTick({ elapsedMs, present: still }) {
+          if (still && elapsedMs % 30000 < 3200) {
+            console.log(
+              `[verify] ${data.pt} 仍在等待人工验证（已等 ${Math.round(
+                elapsedMs / 1000
+              )} 秒）`
+            );
+          }
+        },
+      });
+      console.log(`[verify] ${data.pt} 等待结束：${result}`);
+      urlAfter = readPageUrl(page);
+    }
+  }
+
   // 读不到地址（窗口已关/页面销毁）时不做异常判定，避免误报
-  const urlUnchanged =
-    !!urlBefore && !!urlAfter && normalizeUrl(urlAfter) === normalizeUrl(urlBefore);
+  const urlUnchanged = !!urlBefore && !!urlAfter && !changed(urlAfter);
   const abnormal = !isDraftMode && urlUnchanged;
 
   const payload = {
