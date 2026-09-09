@@ -1,24 +1,26 @@
 !include "WinMessages.nsh"
 
 !macro customInstall
-  ; 安装后将应用安装目录加入当前用户 PATH，便于直接执行 `矩媒 cli ...`
+  ; 安装后将应用安装目录加入当前用户 PATH，便于直接执行 `starflare cli ...`
   nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -Command "$$ErrorActionPreference = ''Stop''; $$dir = [System.IO.Path]::GetFullPath(''$INSTDIR''); $$path = [Environment]::GetEnvironmentVariable(''Path'', ''User''); $$parts = @(); if (-not [string]::IsNullOrWhiteSpace($$path)) { $$parts = $$path -split ''\;'' | ForEach-Object { $$_.Trim() } | Where-Object { $$_ -ne '''' } }; if ($$parts -notcontains $$dir) { $$parts += $$dir }; [Environment]::SetEnvironmentVariable(''Path'', ([string]::Join('';'', ($$parts | Select-Object -Unique))), ''User'')"'
   Pop $0
 
   ; 通知系统刷新环境变量（新开的终端可立即读取）
   System::Call 'user32::SendMessageTimeoutW(p 0xffff, i ${WM_SETTINGCHANGE}, p 0, w "Environment", i 0, i 5000, *p .r0)'
 
-  ; 覆盖 installer 已创建的快捷方式，图标用 exe 旁 matrixmedia.ico 或 resources 下副本
+  ; 覆盖 installer 已创建的快捷方式，图标用 exe 旁 starflare.ico 或 resources 下副本
+  ; 注意：这些文件名必须与 package.json 的 build.extraFiles / extraResources 一致，
+  ; 对不上时整段会被静默跳过，快捷方式退回 installer 的默认图标
   !ifndef BUILD_UNINSTALLER
   StrCpy $R9 ""
-  IfFileExists "$INSTDIR\matrixmedia.ico" mmIcoRoot
-  IfFileExists "$INSTDIR\resources\matrixmedia.ico" mmIcoRes
+  IfFileExists "$INSTDIR\starflare.ico" mmIcoRoot
+  IfFileExists "$INSTDIR\resources\icon.ico" mmIcoRes
   Goto mmIcoChosen
   mmIcoRoot:
-    StrCpy $R9 "$INSTDIR\matrixmedia.ico"
+    StrCpy $R9 "$INSTDIR\starflare.ico"
     Goto mmIcoChosen
   mmIcoRes:
-    StrCpy $R9 "$INSTDIR\resources\matrixmedia.ico"
+    StrCpy $R9 "$INSTDIR\resources\icon.ico"
   mmIcoChosen:
   StrCmp $R9 "" mmAfterShortcuts
 
