@@ -589,6 +589,22 @@ async function doUpload(data, transport, queueDone, runtimeTask) {
         window.chrome.runtime = window.chrome.runtime || {};
       });
 
+      // 4.2 统一 UA。扫码登录是在 Electron 窗口里用 ptConfig[平台].useragent 完成的，
+      //     真实 Chrome 这边若用自己的默认 UA，站点会看到「同一账号、不同 UA」，
+      //     判定为换设备，cookie 带过去了也照样要求重新登录。
+      //     视频号尤其明显 —— 它的 UA 是微信内置浏览器的。
+      if (data.useragent) {
+        try {
+          await page.setUserAgent(data.useragent);
+          console.log(`[real-chrome][${data.pt}] 已对齐 UA`);
+        } catch (e) {
+          console.warn(
+            `[real-chrome][${data.pt}] 设置 UA 失败:`,
+            (e && e.message) || e
+          );
+        }
+      }
+
       // 4.5 把 Electron 扫码窗口里的登录态搬进来。
       //     不做这一步的话，Chrome 每次都是全新未登录的浏览器，一打开就跳到
       //     平台登录页 —— 而登录页恰恰是平台风控最严的地方。
