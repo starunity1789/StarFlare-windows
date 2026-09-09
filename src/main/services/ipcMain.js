@@ -28,6 +28,7 @@ console.log(version, "-------");
 import fs from "fs";
 import path from "path";
 import xlsx from "xlsx";
+import { getApiToken } from "../server/apiToken";
 // 获取托管在 Gitee 的 pubtw 仓库 Release 信息。
 // 公开仓库可匿名调用 API，无需 access_token，避免把可写 token 打进开源客户端。
 function requestGiteeJson(path, fallback) {
@@ -352,6 +353,8 @@ export default {
       console.log(args, "getFiles");
       return fs.readdirSync(args);
     });
+    // 内置数据服务的访问令牌，渲染进程首次请求前取一次
+    ipcMain.handle("app:apiToken", () => getApiToken());
     ipcMain.handle("IsUseSysTitle", async () => {
       return IsUseSysTitle;
     });

@@ -10,7 +10,9 @@ export default {
     return new Promise((resolve, reject) => {
       console.log('启动服务--------',port)
       server = http.createServer(app)
-      server.listen(port)
+      // 只监听回环地址。原先不指定网卡等于绑 0.0.0.0，把发布接口暴露给整个
+      // 局域网（/publish 等路由没有任何鉴权），也会触发 Windows 防火墙弹窗。
+      server.listen(port, "127.0.0.1")
       server.on('error', (error) => {
         switch (error.code) {
           case 'EACCES':

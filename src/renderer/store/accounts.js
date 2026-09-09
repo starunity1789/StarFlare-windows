@@ -41,6 +41,8 @@ export const useAccountsStore = defineStore({
     list: [],
     loading: false,
     loaded: false,
+    /** 非空表示上次读盘失败，此时空列表并不代表「没有账号」 */
+    loadError: "",
     /** partition → { loggedIn, expiresAt, checkedAt } */
     loginState: {},
   }),
@@ -73,6 +75,12 @@ export const useAccountsStore = defineStore({
           fileName: "account",
           pageSize: 9999,
         });
+        // 读失败时不能静默显示空列表——那和「确实没有账号」看起来一模一样
+        if (!res || res.success === false) {
+          this.loadError = (res && res.message) || "数据服务无响应";
+          return this.list;
+        }
+        this.loadError = "";
         const raw =
           res && res.data && typeof res.data === "object" ? res.data : {};
         const flat = [];
@@ -165,12 +173,16 @@ export const useAccountsStore = defineStore({
     },
 
     async remove(account) {
-      await dataRequest({
+      const res = await dataRequest({
         type: "delete",
         fileName: "account",
         item: { id: account.id, date: account.date },
       });
+      if (!res || res.success === false) {
+        return { ok: false, message: (res && res.message) || "数据服务无响应" };
+      }
       await this.load();
+      return { ok: true };
     },
 
     /** 更新账号的发布设置并落盘 */

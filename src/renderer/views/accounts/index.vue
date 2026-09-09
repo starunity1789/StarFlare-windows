@@ -18,6 +18,16 @@
       </div>
     </div>
 
+    <el-alert
+      v-if="dataError"
+      :title="'本地数据服务异常：' + dataError"
+      description="此时列表内容不代表磁盘上的真实数据，请勿在这个状态下增删账号或工作区。"
+      type="error"
+      :closable="false"
+      show-icon
+      style="margin-bottom: 16px"
+    />
+
     <!-- 工作区管理 -->
     <el-card class="section-card" shadow="never">
       <div slot="header" class="card-header">
@@ -226,6 +236,9 @@ export default {
     accountsStore() {
       return useAccountsStore();
     },
+    dataError() {
+      return this.accountsStore.loadError || this.wsStore.loadError || "";
+    },
     platformOptions() {
       const used = new Set(
         this.accountsStore.list
@@ -322,7 +335,9 @@ export default {
       if (!this.addWsId) return this.$message.warning("请选择工作区");
       if (!this.addPt) return this.$message.warning("请选择平台");
       const ws = this.wsStore.list.find((w) => w.id === this.addWsId);
-      await dataRequest({
+      // 必须检查返回值：数据服务是本地 HTTP 服务，写失败时同样会正常返回，
+      // 不检查就会出现「提示添加成功但列表里什么都没有」。
+      const res = await dataRequest({
         type: "add",
         fileName: "account",
         item: {
@@ -332,6 +347,12 @@ export default {
           url: ptConfig[this.addPt].index,
         },
       });
+      if (!res || res.success === false) {
+        this.$message.error(
+          "添加失败：" + ((res && res.message) || "数据服务无响应")
+        );
+        return;
+      }
       this.showAdd = false;
       await this.accountsStore.load();
       this.$message.success("添加成功");
@@ -361,7 +382,11 @@ export default {
       } catch (e) {
         return;
       }
-      await this.accountsStore.remove(row);
+      const res = await this.accountsStore.remove(row);
+      if (res && res.ok === false) {
+        this.$message.error("删除失败：" + (res.message || "数据服务无响应"));
+        return;
+      }
       this.$message.success("已删除");
     },
   },

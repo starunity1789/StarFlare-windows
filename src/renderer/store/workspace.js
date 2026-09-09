@@ -33,6 +33,8 @@ export const useWorkspaceStore = defineStore({
   state: () => ({
     ...emptyWorkspaceState(),
     loaded: false,
+    /** 非空表示上次读取磁盘失败，此时界面上的列表并不代表磁盘真实内容 */
+    loadError: "",
   }),
   getters: {
     /** 当前工作区对象，没有则为 null */
@@ -68,16 +70,28 @@ export const useWorkspaceStore = defineStore({
      */
     async load() {
       let raw = null;
+      let readOk = true;
+      let message = "";
       try {
         const r = await readConfig();
-        raw = r && r.data ? r.data : null;
+        if (r && r.success === false) {
+          readOk = false;
+          message = r.message || "读取失败";
+        } else {
+          raw = r && r.data ? r.data : null;
+        }
       } catch (e) {
-        console.error("[workspace] 读取配置失败:", e);
+        readOk = false;
+        message = (e && e.message) || "读取失败";
       }
+      if (!readOk) console.error("[workspace] 读取配置失败:", message);
       this.apply(raw);
       this.loaded = true;
+      this.loadError = readOk ? "" : message;
 
-      if (this.list.length === 0) {
+      // 只有确认读成功、且磁盘上确实还没有配置时才自动建一个。
+      // 读失败时绝不能建：那会拿一份空配置覆盖掉磁盘上真实存在的工作区。
+      if (readOk && this.list.length === 0) {
         const r = addWorkspace(this.$state, "ALAN");
         if (r.ok) {
           this.apply(r.state);
@@ -88,22 +102,27 @@ export const useWorkspaceStore = defineStore({
     },
 
     async persist() {
+      let message = "";
       try {
-        await writeConfig({
+        const r = await writeConfig({
           list: this.list,
           nextSeq: this.nextSeq,
           activeId: this.activeId,
         });
+        if (r && r.success === false) message = r.message || "保存失败";
       } catch (e) {
-        console.error("[workspace] 保存配置失败:", e);
+        message = (e && e.message) || "保存失败";
       }
+      if (message) console.error("[workspace] 保存配置失败:", message);
+      return { ok: !message, message };
     },
 
     async create(name) {
       const r = addWorkspace(this.$state, name);
       if (!r.ok) return r;
       this.apply(r.state);
-      await this.persist();
+      const saved = await this.persist();
+      if (!saved.ok) return { ok: false, message: "未能写入磁盘：" + saved.message };
       return r;
     },
 
@@ -111,7 +130,8 @@ export const useWorkspaceStore = defineStore({
       const r = renameWorkspace(this.$state, id, name);
       if (!r.ok) return r;
       this.apply(r.state);
-      await this.persist();
+      const saved = await this.persist();
+      if (!saved.ok) return { ok: false, message: "未能写入磁盘：" + saved.message };
       return r;
     },
 
@@ -119,15 +139,16 @@ export const useWorkspaceStore = defineStore({
       const r = removeWorkspace(this.$state, id);
       if (!r.ok) return r;
       this.apply(r.state);
-      await this.persist();
+      const saved = await this.persist();
+      if (!saved.ok) return { ok: false, message: "未能写入磁盘：" + saved.message };
       return r;
     },
 
     async setActive(id) {
       if (!this.list.some((w) => w.id === id)) return false;
       this.activeId = id;
-      await this.persist();
-      return true;
+      const saved = await this.persist();
+      return saved.ok;
     },
   },
 });

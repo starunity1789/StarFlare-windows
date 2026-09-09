@@ -1,5 +1,6 @@
 var express = require("express");
 const { changeData } = require("../utils");
+const { getApiToken, API_TOKEN_HEADER } = require("../apiToken");
 
 var router = express.Router();
 
@@ -52,11 +53,9 @@ router.get("/creative-statements", async function (req, res) {
 });
 
 router.post("/changeData", function (req, res) {
-  const origin = req.headers.origin || req.headers.referer || "";
-  // Require a matching Origin/Referer for every request; previously a
-  // missing header skipped validation entirely, letting any local process
-  // (curl, scripts, etc. that omit these headers) bypass the check.
-  if (!/^(file:|http:\/\/localhost|http:\/\/127\.0\.0\.1)/.test(origin)) {
+  // 见 ../apiToken.js：原先按 Origin 白名单放行，打包后渲染进程跑在 file:// 上，
+  // Origin 是字符串 "null" 且无 Referer，导致自家 UI 的每个请求都被 403。
+  if (req.headers[API_TOKEN_HEADER] !== getApiToken()) {
     return res.status(403).json({ success: false, message: "Forbidden" });
   }
   res.json(changeData({ ...req.body }));
