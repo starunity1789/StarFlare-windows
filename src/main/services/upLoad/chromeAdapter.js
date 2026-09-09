@@ -121,13 +121,48 @@ export function supportsRealChrome(platform) {
  * @returns {Promise<boolean>} 是否确认发布已走通并已回执
  */
 async function recoverFromHumanVerification({ page, data, event, tag, reason }) {
+  const readUrl = () => {
+    try {
+      return String(page.url() || "");
+    } catch (_) {
+      return "";
+    }
+  };
+  // 离开发布页是「确实发出去了」的事实证据，与按钮是否消失无关
+  const leftPublishPage = (url) => !!url && !isOnPublishPage(data.pt, url);
+
   let present = false;
   try {
     ({ present } = await detectVerification(page));
   } catch (_) {
+    /* 读不到就当没有 */
+  }
+
+  // 先记录现场，便于弄清各平台发布成功后到底是什么状态
+  console.log(
+    `[${tag}] 发布器报错时的现场：地址=${readUrl()} 验证界面=${present}`
+  );
+
+  if (!present) {
+    // 没有验证界面时也再宽限一会儿：上游对「成功」的判据是宿主元素消失，
+    // 但小红书发布成功后该元素依然留在页面上，于是把成功记成了失败。
+    // 这里只认事实证据 —— 页面有没有离开发布页。
+    const graceMs = 45000;
+    const deadline = Date.now() + graceMs;
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 1500));
+      const url = readUrl();
+      if (leftPublishPage(url)) {
+        console.log(`[${tag}] 已离开发布页（${url}），判定发布成功`);
+        replySuccess(event, data, url, "发布成功（以离开发布页为准）");
+        return true;
+      }
+    }
+    console.warn(
+      `[${tag}] 宽限 ${graceMs / 1000} 秒后仍停留在发布页，维持原错误：${reason}`
+    );
     return false;
   }
-  if (!present) return false;
 
   console.log(
     `[${tag}] 检测到平台正在要求人工验证，发布器的等待时间不够用，接管并继续等待`
@@ -139,9 +174,6 @@ async function recoverFromHumanVerification({ page, data, event, tag, reason }) 
       message: `${data.pt} 需要人工验证，请在浏览器窗口中完成`,
     });
   } catch (_) {}
-
-  // 离开发布页 = 发布走通了
-  const leftPublishPage = (url) => !!url && !isOnPublishPage(data.pt, url);
 
   const result = await waitForHumanVerification({
     page,
@@ -156,21 +188,11 @@ async function recoverFromHumanVerification({ page, data, event, tag, reason }) 
     },
   });
 
-  let finalUrl = "";
-  try {
-    finalUrl = String(page.url() || "");
-  } catch (_) {}
+  const finalUrl = readUrl();
 
   if (result === "changed" || leftPublishPage(finalUrl)) {
     console.log(`[${tag}] 人工验证完成且已离开发布页，判定发布成功`);
-    try {
-      event.reply("puppeteerFile-done", {
-        ...data,
-        status: true,
-        publishPageUrl: finalUrl,
-        message: "人工验证后发布成功",
-      });
-    } catch (_) {}
+    replySuccess(event, data, finalUrl, "人工验证后发布成功");
     return true;
   }
 
@@ -178,4 +200,16 @@ async function recoverFromHumanVerification({ page, data, event, tag, reason }) 
     `[${tag}] 人工验证结束（${result}）但仍停留在发布页，维持原错误：${reason}`
   );
   return false;
+}
+
+/** 统一的成功回执 */
+function replySuccess(event, data, url, message) {
+  try {
+    event.reply("puppeteerFile-done", {
+      ...data,
+      status: true,
+      publishPageUrl: url,
+      message,
+    });
+  } catch (_) {}
 }
