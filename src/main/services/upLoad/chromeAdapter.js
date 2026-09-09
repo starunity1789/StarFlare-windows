@@ -239,7 +239,10 @@ async function probePublishPage(page, tag, maxWaitMs = 20000) {
       info.fileInputs
     )}`
   );
-  console.log(`[${tag}] 页面探针 按钮 → ${JSON.stringify(info.buttons)}`);
+  console.log(
+    `[${tag}] 页面探针 按钮 → ${JSON.stringify(info.buttons)}` +
+      ` | shadow 宿主 ${info.shadowHosts || 0} 个`
+  );
   if (!info.fileInputs.length) {
     console.warn(
       `[${tag}] 页面探针：等了 ${maxWaitMs / 1000} 秒仍未发现任何 input[type=file]，` +
@@ -269,11 +272,28 @@ async function probeOnce(page, tag) {
               : "",
         };
       };
-      const fileInputs = [...document.querySelectorAll('input[type="file"]')].map(
-        describe
-      );
+      // 视频号这类微前端把内容放在 wujie-app 的 shadow root 里，
+      // document.querySelectorAll 一个都看不到，会给出「什么都没有」的假象。
+      // 这里递归穿透所有 shadow root，避免把正常页面误判成空白。
+      const deepQueryAll = (selector) => {
+        const out = [];
+        const visit = (root, depth) => {
+          if (!root || depth > 8) return;
+          try {
+            out.push(...root.querySelectorAll(selector));
+          } catch (_) {}
+          const all = root.querySelectorAll ? root.querySelectorAll("*") : [];
+          for (const el of all) {
+            if (el.shadowRoot) visit(el.shadowRoot, depth + 1);
+          }
+        };
+        visit(document, 0);
+        return out;
+      };
+
+      const fileInputs = deepQueryAll('input[type="file"]').map(describe);
       const buttons = [];
-      for (const el of document.querySelectorAll(
+      for (const el of deepQueryAll(
         'button, [role="button"], .bcc-button, [class*="btn"]'
       )) {
         const text = clean(el.textContent);
@@ -287,7 +307,13 @@ async function probeOnce(page, tag) {
         });
         if (buttons.length >= 12) break;
       }
-      return { url: location.href, fileInputs, buttons };
+      let shadowHosts = 0;
+      try {
+        for (const el of document.querySelectorAll("*")) {
+          if (el.shadowRoot) shadowHosts += 1;
+        }
+      } catch (_) {}
+      return { url: location.href, fileInputs, buttons, shadowHosts };
     });
   } catch (e) {
     console.warn(`[${tag}] 页面探针失败:`, (e && e.message) || e);
