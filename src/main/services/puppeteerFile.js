@@ -24,6 +24,10 @@ import {
 } from "./upLoad/platformGate.js";
 import { chromeProfileDirName, parsePartition } from "../../shared/workspace.js";
 import { bridgeLoginState } from "./upLoad/cookieBridge.js";
+import {
+  markProfileCleanExit,
+  closePreviousChrome,
+} from "./chromeProfile.js";
 import { humanizePage } from "./humanize/pageProxy.js";
 import {
   nextGapMs,
@@ -510,38 +514,23 @@ async function doUpload(data, transport, queueDone, runtimeTask) {
         pt: data.pt,
       });
 
-      // 2.5 关闭上一次遗留的 Chrome 实例，释放 userDataDir 的 profile 锁。
-      //     否则 puppeteerCore.launch 会因 profile 被占而打开 about:blank。
-      if (_lastRealChromePid) {
-        console.log(
-          `[real-chrome][${data.pt}] 检测到上次遗留的 Chrome 进程 PID=` +
-            _lastRealChromePid +
-            "，先关闭..."
+      // 2.5 收拾上一次留下的 Chrome。
+      //     上游直接 process.kill，会把 profile 标记成「崩溃退出」，
+      //     下次启动弹恢复气泡且页面加载明显变慢甚至停在骨架屏。
+      //     先尝试优雅关闭，再把退出状态和残留锁文件收拾干净。
+      if (_lastRealChromeBrowser || _lastRealChromePid) {
+        const how = await closePreviousChrome(
+          _lastRealChromeBrowser,
+          _lastRealChromePid
         );
-        try {
-          process.kill(_lastRealChromePid);
-        } catch (e) {
-          console.warn(
-            `[real-chrome][${data.pt}] 关闭上次 Chrome 进程失败（可能已退出）:`,
-            e?.message || e
-          );
-        }
+        console.log(`[real-chrome][${data.pt}] 上一个 Chrome 处理结果: ${how}`);
         _lastRealChromePid = null;
         _lastRealChromeBrowser = null;
-        // 等待 Chrome 进程完全退出并释放 profile 锁
-        await new Promise((r) => setTimeout(r, 1500));
-      }
-      // 兜底：即使没有保存 PID（用户手动关了 Chrome 但锁文件未清理），
-      // 也尝试删除 SingletonLock 文件，防止 Chrome 启动后无法使用该 profile。
-      try {
-        const lockFile = path.join(chromeDataDir, "SingletonLock");
-        if (fs.existsSync(lockFile)) {
-          fs.unlinkSync(lockFile);
-          console.log(`[real-chrome][${data.pt}] 已清理残留的 SingletonLock 文件`);
+        if (how !== "gone") {
+          await new Promise((r) => setTimeout(r, 1500));
         }
-      } catch (e) {
-        console.warn(`[real-chrome][${data.pt}] 清理 SingletonLock 失败:`, e?.message || e);
       }
+      markProfileCleanExit(chromeDataDir);
 
       // 3. 启动真实 Chrome
       //    关键：ignoreDefaultArgs: ['--enable-automation'] 去掉自动化标志，
