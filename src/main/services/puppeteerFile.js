@@ -35,6 +35,10 @@ import {
   outcomeOfReply,
   formatGap,
 } from "./pacing.js";
+import {
+  readPacingConfig,
+  readHumanizeConfig,
+} from "./settingsStore.js";
 import { isPlatformLoginUrl } from "../../shared/platformPageState.js";
 import { normalizeVideoMetadata } from "../../shared/videoMetadata.js";
 
@@ -57,14 +61,17 @@ export function createIpcTransport(ipcEvent) {
 /** 上一个任务结束后多久之内，仍视为同一批连续发布 */
 const BATCH_WINDOW_MS = 2 * 60 * 1000;
 
-export function createPuppeteerTaskRuntime({ runTask, pacingConfig }) {
+export function createPuppeteerTaskRuntime({ runTask, getPacingConfig }) {
+  // 每次现读而不是启动时定死：改完风控设置立刻生效，不必重启
+  const pacingOf = () =>
+    typeof getPacingConfig === "function" ? getPacingConfig() : undefined;
   const taskQueue = [];
   let taskBusy = false;
   let activeTask = null;
 
   // 真正的串行发生在这个队列里：编排层只负责把任务塞进来。
   // 所以平台之间的随机间隔与熔断都放在这一层，GUI 与 CLI 两条路径同时受益。
-  const breaker = createBreaker(pacingConfig);
+  const breaker = createBreaker(pacingOf());
   let lastFinishedAt = 0;
   let gapTimer = null;
   // 间隔等待期间 taskBusy 为真但 activeTask 为空，必须单独记住这个任务，
@@ -111,7 +118,7 @@ export function createPuppeteerTaskRuntime({ runTask, pacingConfig }) {
     // 下一个平台。若隔了很久才手动点发布，那是一次独立操作，不该干等几分钟。
     const inSameBatch =
       lastFinishedAt && Date.now() - lastFinishedAt <= BATCH_WINDOW_MS;
-    const gap = inSameBatch ? nextGapMs(pacingConfig) : 0;
+    const gap = inSameBatch ? nextGapMs(pacingOf()) : 0;
     if (gap > 0) {
       console.log(
         `[pacing] 距上一个平台完成后等待 ${formatGap(gap)} 再执行 ${next.data && next.data.pt}`
@@ -247,6 +254,7 @@ export function createPuppeteerTaskRuntime({ runTask, pacingConfig }) {
 }
 
 const puppeteerTaskRuntime = createPuppeteerTaskRuntime({
+  getPacingConfig: readPacingConfig,
   runTask(task, queueDone) {
     doUpload(task.data, task.transport, queueDone, task);
   },
@@ -280,10 +288,11 @@ export function hasActivePublishTasks() {
  * 出问题时每一步都会退回原生实现。
  */
 function humanizeOptionsOf(data) {
+  const cfg = readHumanizeConfig();
   return {
-    enabled: data && data.humanize === false ? false : true,
-    speed: (data && data.humanizeSpeed) || "normal",
-    mouseTrail: data && data.mouseTrail === false ? false : true,
+    enabled: data && data.humanize === false ? false : cfg.enabled,
+    speed: (data && data.humanizeSpeed) || cfg.speed,
+    mouseTrail: data && data.mouseTrail === false ? false : cfg.mouseTrail,
   };
 }
 
@@ -364,6 +373,17 @@ export function registerPuppeteerIpc() {
   ipcMain.on("puppeteerFile", async (event, args) => {
     enqueueTask(args, createIpcTransport(event));
   });
+  // 发布队列的整体状态，供「发布队列」页轮询
+  ipcMain.handle("publish:queueStatus", async () => ({
+    busy: puppeteerTaskRuntime.isBusy(),
+    queued: puppeteerTaskRuntime.getQueueSize(),
+    breaker: puppeteerTaskRuntime.breakerSnapshot(),
+  }));
+  ipcMain.handle("publish:resetBreaker", async () => {
+    puppeteerTaskRuntime.resetBreaker();
+    return { ok: true };
+  });
+
   ipcMain.on("puppeteerFile:cancelAll", (event, args = {}) => {
     const result = cancelPuppeteerTasks(args.reason);
     event.reply("puppeteerFile:cancelAll-done", result);

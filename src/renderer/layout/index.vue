@@ -1,78 +1,64 @@
 <template>
-  <div class="app-wrapper NoUseSysTitle">
-    <div :class="classObj" class="layout-body">
-      <navbar></navbar>
-      <div class="container-set flex">
-        <!-- {{ route }} -->
-        <sidebar
-          class="sidebar-container"
-          v-if="!$route.meta.noSlide"
-        ></sidebar>
-        <div class="main-container">
-          <app-main></app-main>
-        </div>
+  <div class="app-wrapper">
+    <div class="title-strip" :style="{ background: activeColor }"></div>
+    <div class="layout-body">
+      <AppRail />
+      <div class="main-container">
+        <app-main />
       </div>
     </div>
   </div>
 </template>
 
-<script setup>
-import { ref, computed } from "vue";
+<script>
 import AppMain from "./components/AppMain";
-import Navbar from "./components/Navbar";
-import Sidebar from "./components/Sidebar";
-import { useAppStore } from "@/store/app";
-import { ipcRenderer } from "electron";
+import AppRail from "./components/AppRail";
+import { useWorkspaceStore } from "@/store/workspace";
+import { useAccountsStore } from "@/store/accounts";
 
-const { sidebarStatus } = useAppStore();
-const IsUseSysTitle = ref(false);
-const sidebarSwitch = computed(() => sidebarStatus.opened);
-
-ipcRenderer.invoke("IsUseSysTitle").then((res) => {
-  IsUseSysTitle.value = res;
-});
-
-const classObj = computed(() => {
-  return {
-    hideSidebar: !sidebarSwitch.value,
-    openSidebar: sidebarSwitch.value,
-  };
-});
+export default {
+  name: "AppLayout",
+  components: { AppMain, AppRail },
+  computed: {
+    /** 顶部那道色条取当前工作区的身份色，用来防止发错号 */
+    activeColor() {
+      const ws = useWorkspaceStore();
+      return (ws.active && ws.active.color) || "#2F6BD8";
+    },
+  },
+  async created() {
+    const ws = useWorkspaceStore();
+    if (!ws.loaded) await ws.load();
+    const accounts = useAccountsStore();
+    if (!accounts.loaded) await accounts.load();
+  },
+};
 </script>
 
-<style rel="stylesheet/scss" lang="scss" scoped>
-@import "@/styles/mixin.scss";
-
+<style lang="scss" scoped>
 .app-wrapper {
-  @include clearfix;
-  position: relative;
-  flex: 1;
-  min-height: 0;
   height: 100%;
   width: 100%;
   display: flex;
   flex-direction: column;
+  min-height: 0;
 }
-
+.title-strip {
+  height: 3px;
+  flex: none;
+}
 .layout-body {
   flex: 1;
   min-height: 0;
   display: flex;
-  flex-direction: column;
-  width: 100%;
 }
-
-.container-set {
+.main-container {
   flex: 1;
+  min-width: 0;
   min-height: 0;
+  background: #f5f7fa;
   overflow: hidden;
-}
-
-.UseSysTitle {
-  top: 0px;
-}
-
-.NoUseSysTitle {
-  top: 30px;
+  display: flex;
+  flex-direction: column;
 }
 </style>

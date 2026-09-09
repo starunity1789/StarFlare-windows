@@ -426,6 +426,16 @@ export default {
     });
 
     // ── Chrome 浏览器路径配置 ──────────────────────────────────
+    // 打开失败现场目录。渲染层拿不到 app.getPath，交给主进程直接开。
+    ipcMain.handle("app:openForensics", async () => {
+      const dir = path.join(electronApp.getPath("userData"), "forensics");
+      try {
+        fs.mkdirSync(dir, { recursive: true });
+      } catch (_) {}
+      const err = await shell.openPath(dir);
+      return { ok: !err, dir, message: err || "" };
+    });
+
     ipcMain.handle("chrome:getPath", async () => {
       const { getConfiguredChromePath, getChromeDisplayName } = await import(
         "./chromeConfig.js"
