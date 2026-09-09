@@ -1,6 +1,7 @@
 import path from "path";
 import maybeClosePublishWindow from "./closeWindow.js";
 import { readPageUrl, replyPublishOutcome } from "./publishOutcome.js";
+import { DEFAULT_BLBL_CATEGORY } from "../../../shared/accountPublishSettings.js";
 import {
   getCreativeStatementOption,
   resolveBlblCreativeStatementLabel,
@@ -202,6 +203,11 @@ export default async function (page, data, window, event) {
   }
 
   try {
+    // 【闪星者补丁】分区原先写死为「影视」，任何内容都投影视区。
+    // 改为读取账号级设置，缺省时才回退到上游行为。
+    const category =
+      String(data.blblCategory || "").trim() || DEFAULT_BLBL_CATEGORY;
+    console.log(`[blbl] 投稿分区 = ${category}`);
     const selector = ".video-human-type .select-container";
     await page.waitForSelector(selector, { timeout: WAIT_SELECTOR_APPEAR_MS });
     const input = await page.$(selector);
@@ -209,10 +215,19 @@ export default async function (page, data, window, event) {
     await page.waitForSelector(".human-type-list", {
       timeout: WAIT_SELECTOR_APPEAR_MS,
     });
-    const input2 = await page.$('.human-type-list div[title="影视"]');
+    let input2 = await page.$(`.human-type-list div[title="${category}"]`);
+    if (!input2 && category !== DEFAULT_BLBL_CATEGORY) {
+      console.warn(
+        `[blbl] 页面上找不到分区「${category}」，回退到「${DEFAULT_BLBL_CATEGORY}」`
+      );
+      input2 = await page.$(
+        `.human-type-list div[title="${DEFAULT_BLBL_CATEGORY}"]`
+      );
+    }
+    if (!input2) throw new Error(`找不到分区选项：${category}`);
     await input2.click();
   } catch (e) {
-    console.error("❌ 输入类型失败", e);
+    console.error("❌ 选择投稿分区失败", e);
   }
   try {
     const selector = ".desc-container .ql-editor";

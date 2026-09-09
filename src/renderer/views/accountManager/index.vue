@@ -37,6 +37,32 @@
           >默认草稿</el-tag
         >
       </div>
+      <!-- 哔哩哔哩：投稿分区。上游写死为「影视」，非影视账号必须改 -->
+      <template v-if="isBlblPlatform">
+        <p class="section-tip">
+          上游把投稿分区写死成了「影视」，任何内容都会投到影视区。
+          日更账号的分区通常是固定的，在这里设一次即可。
+        </p>
+        <el-form label-width="120px" class="form-block">
+          <el-form-item label="投稿分区">
+            <el-select v-model="blblCategory" placeholder="选择分区" style="width: 220px">
+              <el-option v-for="c in blblCategories" :key="c" :label="c" :value="c" />
+            </el-select>
+            <span class="section-muted" style="margin-left: 10px">
+              时政 / 民生类内容通常投「资讯」或「知识」
+            </span>
+          </el-form-item>
+          <el-form-item>
+            <el-button
+              type="primary"
+              :loading="savingPublishSettings"
+              @click="savePublishSettings"
+              >保存发布设置</el-button
+            >
+          </el-form-item>
+        </el-form>
+      </template>
+
       <!-- 真实浏览器开关：5 个平台都支持 -->
       <template v-if="supportsRealChrome">
         <p class="section-tip">
@@ -199,6 +225,10 @@ import {
 } from "../../../shared/accountPublishSettings.js";
 import { isXhsPlatform } from "../../../shared/xhsPublishPolicy.js";
 import { VIDEO_PUBLISH_CANONICAL } from "../../../shared/publishPlatforms.js";
+import {
+  BLBL_CATEGORIES,
+  DEFAULT_BLBL_CATEGORY,
+} from "../../../shared/accountPublishSettings.js";
 
 // 真实浏览器适配器已覆盖全部 5 个视频平台
 const REAL_CHROME_PLATFORMS = VIDEO_PUBLISH_CANONICAL;
@@ -216,6 +246,8 @@ export default {
       savingProxy: false,
       defaultPublishToDraft: false,
       useRealBrowser: false,
+      blblCategory: DEFAULT_BLBL_CATEGORY,
+      blblCategories: BLBL_CATEGORIES,
       savingPublishSettings: false,
       // Chrome 路径配置
       chromePath: "",
@@ -228,6 +260,9 @@ export default {
   computed: {
     isXhsPlatform() {
       return isXhsPlatform(this.title);
+    },
+    isBlblPlatform() {
+      return this.title === "哔哩哔哩";
     },
     /** 该平台是否支持真实浏览器发布 */
     supportsRealChrome() {
@@ -281,6 +316,7 @@ export default {
       const settings = normalizeAccountPublishSettings(this.urldata || {});
       this.defaultPublishToDraft = settings.defaultPublishToDraft;
       this.useRealBrowser = settings.useRealBrowser;
+      this.blblCategory = settings.blblCategory;
       this.chromeTestResult = null;
       // 异步加载全局 Chrome 路径配置
       ipcRenderer.invoke("chrome:getPath").then((res) => {
@@ -307,6 +343,7 @@ export default {
         const settings = normalizeAccountPublishSettings({
           defaultPublishToDraft: this.defaultPublishToDraft,
           useRealBrowser: this.useRealBrowser,
+          blblCategory: this.blblCategory,
         });
         const res = await dataRequest({
           type: "update",
@@ -316,6 +353,7 @@ export default {
             date: this.urldata.date,
             defaultPublishToDraft: settings.defaultPublishToDraft,
             useRealBrowser: settings.useRealBrowser,
+            blblCategory: settings.blblCategory,
           },
         });
         if (!res || res.success === false) {
@@ -331,6 +369,8 @@ export default {
         };
         this.$route.meta.defaultPublishToDraft = settings.defaultPublishToDraft;
         this.$route.meta.useRealBrowser = settings.useRealBrowser;
+        this.blblCategory = settings.blblCategory;
+        this.$route.meta.blblCategory = settings.blblCategory;
         this.syncAccountTreePublishSettings(settings.defaultPublishToDraft, settings.useRealBrowser);
         this.$message.success("发布设置已保存");
       } catch (e) {

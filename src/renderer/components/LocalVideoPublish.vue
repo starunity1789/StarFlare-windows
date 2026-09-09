@@ -1317,6 +1317,8 @@ export default {
             defaultPublishToDraft: Boolean(child.meta.defaultPublishToDraft),
             // 透传"使用真实浏览器"设置，让 puppeteerFile 走本地 Chrome 自动化
             useRealBrowser: Boolean(child.meta.useRealBrowser),
+            // 哔哩哔哩投稿分区，缺省时发布器回退到上游的「影视」
+            blblCategory: child.meta.blblCategory || "",
             proxyDisplay: getAccountProxyDisplay(child.meta.proxy),
             proxyEnabled: isAccountProxyEnabled(child.meta.proxy),
             loggedIn: (() => {
@@ -1533,6 +1535,7 @@ export default {
                 scheduledPublishAt: scheduledAtMs,
                 scheduledPublishAtText: scheduledAtText,
                 useRealBrowser: Boolean(p.useRealBrowser),
+                  blblCategory: p.blblCategory || "",
                 publishAttemptCount: 1,
                 republishCount: 0,
                 publishSuccessCount: 0,
@@ -1641,6 +1644,7 @@ export default {
               url: this.ptConfig[p.pt].listIndex,
               date: currentDate,
               useRealBrowser: Boolean(p.useRealBrowser),
+                  blblCategory: p.blblCategory || "",
               publishMode: effectiveMode.publishMode,
               publishToDraft: effectiveMode.publishToDraft,
               publishAttemptCount: 1,
@@ -1951,6 +1955,7 @@ export default {
                   scheduledPublishAt: scheduledAtMs,
                   scheduledPublishAtText: scheduledAtText,
                   useRealBrowser: Boolean(p.useRealBrowser),
+                  blblCategory: p.blblCategory || "",
                   publishMode: effectiveMode.publishMode,
                   publishToDraft: effectiveMode.publishToDraft,
                   publishAttemptCount: 1,
@@ -2025,6 +2030,7 @@ export default {
               uploadUrl: this.ptConfig[p.pt].upload,
               date: currentDate,
               useRealBrowser: Boolean(p.useRealBrowser),
+                  blblCategory: p.blblCategory || "",
               publishMode: effectiveMode.publishMode,
               publishToDraft: effectiveMode.publishToDraft,
               publishAttemptCount: 1,

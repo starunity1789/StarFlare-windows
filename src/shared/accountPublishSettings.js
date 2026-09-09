@@ -1,9 +1,39 @@
 "use strict";
 
+/**
+ * 哔哩哔哩投稿分区。上游把它写死成了「影视」，任何内容都投到影视区，
+ * 对非影视账号等于自断推荐。做成账号级设置：日更账号的分区本来就是固定的。
+ */
+export const BLBL_CATEGORIES = [
+  "资讯",
+  "知识",
+  "科技",
+  "生活",
+  "美食",
+  "游戏",
+  "动画",
+  "音乐",
+  "舞蹈",
+  "运动",
+  "汽车",
+  "时尚",
+  "娱乐",
+  "影视",
+  "纪录片",
+  "动物圈",
+  "鬼畜",
+];
+
+export const DEFAULT_BLBL_CATEGORY = "影视";
+
 export function normalizeAccountPublishSettings(settings = {}) {
+  const category = String(settings.blblCategory || "").trim();
   return {
     defaultPublishToDraft: Boolean(settings.defaultPublishToDraft),
     useRealBrowser: Boolean(settings.useRealBrowser),
+    blblCategory: BLBL_CATEGORIES.includes(category)
+      ? category
+      : DEFAULT_BLBL_CATEGORY,
   };
 }
 
@@ -47,6 +77,9 @@ export function updateAccountTreePublishSettings(accountTree = {}, patch = {}) {
         child.meta.defaultPublishToDraft = Boolean(patch.defaultPublishToDraft);
         if (typeof patch.useRealBrowser === "boolean") {
           child.meta.useRealBrowser = patch.useRealBrowser;
+        }
+        if (patch.blblCategory) {
+          child.meta.blblCategory = patch.blblCategory;
         }
       }
     });
