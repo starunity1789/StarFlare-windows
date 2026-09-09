@@ -47,14 +47,20 @@ import installExternalProtocolBlocker from "./services/blockExternalProtocols";
 const cliMode = isCliMode(process.argv);
 
 // 确保 dev / cli / 打包后 userData 路径一致（都用 matrix-video）
-// 否则 persist: partition 的 cookie 会存在不同目录，登录状态不共享
+// 否则 persist: partition 的 cookie 会存在不同目录，登录状态不共享。
+//
+// 注意：这个名字【不能】随品牌一起改。userData 目录名由它决定，
+// 改名等于换目录 —— 所有账号的登录态、工作区配置、Chrome profile 全部失联。
+// 要改必须配套写数据迁移，属于单独的一件事。
 if (app.name !== "matrix-video") {
   app.name = "matrix-video";
 }
 installMainProcessLogFile(app);
 
 if (process.platform === "win32") {
-  app.setAppUserModelId("com.matrix.video");
+  // 必须与 package.json 里的 build.appId 一致。Windows 用 AppUserModelID 归组
+  // 任务栏图标与快捷方式，对不上时任务栏会退回默认图标。
+  app.setAppUserModelId("com.starflare.app");
 }
 
 if (!cliMode) {

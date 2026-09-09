@@ -17,8 +17,8 @@ const version = require("../../../package.json").version;
 
 function resolveWindowsWindowIcon() {
   if (!platform().includes("win32")) return undefined;
-  // 上游找的是 matrixmedia.ico，但打包配置里从来没有产出过这个文件，
-  // 于是前两条分支永远落空。这里按实际会存在的位置依次尝试。
+  // extraFiles 会把图标放到 exe 同级（starflare.ico），extraResources 会放到
+  // resources/icon.ico；开发模式两者都没有，只能回落到源码目录。按这个顺序试。
   const candidates = [
     path.join(path.dirname(process.execPath), "starflare.ico"),
     path.join(process.resourcesPath || "", "starflare.ico"),
