@@ -647,12 +647,26 @@ async function doUpload(data, transport, queueDone, runtimeTask) {
           } catch (_) {
             return;
           }
-          if (isOnPublishPage(data.pt, u)) {
-            console.log(
-              `[real-chrome][${data.pt}] 地址已到发布页，不再等待页面完全加载`
+          if (!isOnPublishPage(data.pt, u)) continue;
+
+          // 光看地址不够：浏览器发起的导航会立刻把目标地址显示出来，
+          // 此时文档可能一个节点都还没有。必须确认页面真的渲染出内容了，
+          // 否则会把一个空页面交给发布器，它只会安静地卡在等选择器。
+          let ready = false;
+          try {
+            ready = await page.evaluate(
+              "(function(){return document.readyState !== 'loading'" +
+                " && !!document.body && document.body.children.length > 3;})()"
             );
-            return;
+          } catch (_) {
+            continue;
           }
+          if (!ready) continue;
+
+          console.log(
+            `[real-chrome][${data.pt}] 地址已到发布页且内容已渲染，不再等待其余资源`
+          );
+          return;
         }
       })();
       await Promise.race([navigation, urlSettled]);

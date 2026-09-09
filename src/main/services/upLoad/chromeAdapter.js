@@ -223,9 +223,34 @@ function replySuccess(event, data, url, message) {
  * 发布页探针：记录文件输入框与主要按钮的真实形态。
  * 只读、只记日志，任何异常都吞掉，绝不影响发布。
  */
-async function probePublishPage(page, tag) {
+async function probePublishPage(page, tag, maxWaitMs = 20000) {
+  const deadline = Date.now() + maxWaitMs;
+  let info = null;
+  // 页面可能还在渲染，抓到东西之前重试；始终抓不到也要把最后一次结果打出来
+  while (Date.now() < deadline) {
+    info = await probeOnce(page, tag);
+    if (info && (info.fileInputs.length || info.buttons.length)) break;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  if (!info) return;
+
+  console.log(
+    `[${tag}] 页面探针 file-input=${info.fileInputs.length} → ${JSON.stringify(
+      info.fileInputs
+    )}`
+  );
+  console.log(`[${tag}] 页面探针 按钮 → ${JSON.stringify(info.buttons)}`);
+  if (!info.fileInputs.length) {
+    console.warn(
+      `[${tag}] 页面探针：等了 ${maxWaitMs / 1000} 秒仍未发现任何 input[type=file]，` +
+        `上游发布器很可能会一直卡在等待选择器上`
+    );
+  }
+}
+
+async function probeOnce(page, tag) {
   try {
-    const info = await page.evaluate(() => {
+    return await page.evaluate(() => {
       const clean = (t) => String(t || "").replace(/\s+/g, " ").trim();
       const describe = (el) => {
         const cls =
@@ -264,14 +289,8 @@ async function probePublishPage(page, tag) {
       }
       return { url: location.href, fileInputs, buttons };
     });
-
-    console.log(
-      `[${tag}] 页面探针 file-input=${info.fileInputs.length} → ${JSON.stringify(
-        info.fileInputs
-      )}`
-    );
-    console.log(`[${tag}] 页面探针 按钮 → ${JSON.stringify(info.buttons)}`);
   } catch (e) {
     console.warn(`[${tag}] 页面探针失败:`, (e && e.message) || e);
+    return null;
   }
 }
