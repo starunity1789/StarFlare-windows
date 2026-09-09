@@ -225,7 +225,7 @@ export default {
     };
   },
   computed: {
-    // 同 Navbar：Pinia store 放 data 会被 Vue 2 observer 遍历而丢失 getter 响应性
+    // Pinia store 必须放 computed：放 data 会被 Vue 2 observer 遍历而丢失 getter 响应性
     wsStore() {
       return useWorkspaceStore();
     },
