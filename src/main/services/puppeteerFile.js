@@ -578,6 +578,51 @@ async function doUpload(data, transport, queueDone, runtimeTask) {
         window.chrome.runtime = window.chrome.runtime || {};
       });
 
+      // 4.1 网络与控制台诊断。页面停在骨架屏时，JS 其实跑了、只是数据请求没回来，
+      //     光看 DOM 永远查不出原因。这里把失败的请求和页面报错记下来，
+      //     只监听、不拦截，发布结束即失效。
+      try {
+        const failed = [];
+        page.on("requestfailed", (req) => {
+          try {
+            const url = req.url();
+            if (/\.(png|jpe?g|gif|webp|svg|woff2?|ttf|css)(\?|$)/i.test(url)) {
+              return; // 静态资源失败不影响功能，忽略
+            }
+            failed.push(
+              `${req.failure() ? req.failure().errorText : "?"} ${url.slice(0, 120)}`
+            );
+            if (failed.length <= 8) {
+              console.warn(
+                `[net][${data.pt}] 请求失败: ${failed[failed.length - 1]}`
+              );
+            }
+          } catch (_) {}
+        });
+        page.on("console", (msg) => {
+          try {
+            if (msg.type() !== "error") return;
+            const text = String(msg.text() || "").slice(0, 200);
+            if (!text) return;
+            console.warn(`[page-console][${data.pt}] ${text}`);
+          } catch (_) {}
+        });
+        page.on("response", (res) => {
+          try {
+            const st = res.status();
+            if (st < 400) return;
+            const url = res.url();
+            if (/\.(png|jpe?g|gif|webp|svg|woff2?|ttf|css)(\?|$)/i.test(url)) return;
+            console.warn(`[net][${data.pt}] HTTP ${st} ${url.slice(0, 120)}`);
+          } catch (_) {}
+        });
+      } catch (e) {
+        console.warn(
+          `[real-chrome][${data.pt}] 安装网络诊断失败:`,
+          (e && e.message) || e
+        );
+      }
+
       // 4.2 统一 UA。扫码登录是在 Electron 窗口里用 ptConfig[平台].useragent 完成的，
       //     真实 Chrome 这边若用自己的默认 UA，站点会看到「同一账号、不同 UA」，
       //     判定为换设备，cookie 带过去了也照样要求重新登录。
