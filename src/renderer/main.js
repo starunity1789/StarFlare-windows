@@ -13,9 +13,11 @@ import "element-ui/lib/theme-chalk/index.css";
 import "./error";
 import "./icons";
 import "@/styles/index.scss";
+// windi 的 preflight 会重置一批基础样式，必须排在主题之前，
+// 否则它会把 theme.scss 里定的底色和字体又冲掉。
+import "windi.css";
 import "@/styles/theme.scss";
 import "@/styles/element-dark.scss";
-import "windi.css";
 
 const pinia = createPinia();
 

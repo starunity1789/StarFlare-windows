@@ -61,10 +61,10 @@
         "url": "http://127.0.0.1"
       }
     ],
-    "productName": "矩媒",
+    "productName": "闪星者",
     "executableName": "matrixmedia",
     "artifactName": "MatrixMedia-${version}-${os}-${arch}.${ext}",
-    "appId": "com.matrix.video",
+    "appId": "com.starflare.app",
     "directories": {
       "output": "build",
       "buildResources": "lib/icons"

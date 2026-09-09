@@ -1,15 +1,16 @@
 <!--  -->
 <template>
   <div class="window-title" v-if="!IsUseSysTitle && !IsWeb">
-    <!-- 软件logo预留位置 -->
-    <img
-      src="@/assets/icon.png"
-      style="width: 30px; height: 30px"
-      :style="{ marginLeft: !isNotMac ? 'auto' : '' }"
-    />
-    <!-- 菜单栏位置 -->
-    <div></div>
-    <!-- 中间标题位置 -->
+    <!-- 品牌区：头像 + 应用名 + 当前工作区 -->
+    <div class="brand" :style="{ marginLeft: !isNotMac ? 'auto' : '' }">
+      <img class="brand-avatar" src="@/assets/avatar.jpg" alt="" />
+      <span class="brand-name">闪星者 StarFlare</span>
+      <span class="brand-ver">v{{ appVersion }}</span>
+      <span v-if="activeWorkspace" class="ws-chip">
+        <span class="ws-dot" :style="{ background: activeWorkspace.color }"></span>
+        {{ activeWorkspace.name }}
+      </span>
+    </div>
     <div style="-webkit-app-region: drag" class="title"></div>
     <div class="controls-container" v-if="isNotMac">
       <div class="windows-icon-bg" @click="Mini">
@@ -76,10 +77,22 @@
 </template>
 
 <script>
+import { useWorkspaceStore } from "@/store/workspace";
 import { ipcRenderer } from "electron";
 import { shouldRunDailyUpdateCheck } from "./updateCheckPolicy";
 export default {
+  computed: {
+    /** 当前工作区，用于标题栏上那个色点 —— 防止发错号 */
+    activeWorkspace() {
+      try {
+        return useWorkspaceStore().active;
+      } catch (_) {
+        return null;
+      }
+    },
+  },
   data: () => ({
+    appVersion: require("../../../../package.json").version,
     mix: false,
     IsUseSysTitle: false,
     isNotMac: process.platform !== "darwin",
@@ -224,19 +237,64 @@ export default {
 <style rel="stylesheet/scss" lang="scss" scoped>
 .window-title {
   width: 100%;
-  height: 30px;
-  line-height: 30px;
+  height: 38px;
+  line-height: 38px;
   display: flex;
+  align-items: center;
   -webkit-app-region: drag;
   position: fixed;
   top: 0;
-  background: linear-gradient(to right, #0c3c78, #fff);
+  // 原先是 #0c3c78 到白色的横向渐变，和暗色界面完全不搭
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
   z-index: 99999;
   .title {
+    flex: 1;
     text-align: center;
   }
-  .logo {
-    margin-left: 20px;
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-left: 14px;
+    -webkit-app-region: drag;
+  }
+  .brand-avatar {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex: none;
+  }
+  .brand-name {
+    font-size: 12.5px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    color: var(--ink);
+  }
+  .brand-ver {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--ink-3);
+  }
+  .ws-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 22px;
+    line-height: 22px;
+    font-size: 12px;
+    color: var(--ink);
+    padding: 0 10px 0 8px;
+    border-radius: 12px;
+    background: var(--surface-3);
+    margin-left: 4px;
+  }
+  .ws-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex: none;
   }
   .controls-container {
     display: flex;
@@ -254,15 +312,15 @@ export default {
       -webkit-app-region: no-drag;
       height: 100%;
       width: 33.34%;
-      color: rgba(129, 129, 129, 0.6);
+      color: var(--ink-3);
       .icon-size {
         width: 12px;
         height: 15px;
       }
     }
     .windows-icon-bg:hover {
-      background-color: rgba(182, 182, 182, 0.2);
-      color: #333;
+      background-color: rgba(255, 255, 255, 0.08);
+      color: var(--ink);
     }
     .close-icon:hover {
       background-color: rgba(232, 17, 35, 0.9);

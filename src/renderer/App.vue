@@ -15,6 +15,8 @@ import CHeader from "./components/title";
 
 <style>
 #app {
+  background: var(--bg);
+  color: var(--ink);
   display: flex;
   flex-direction: column;
   height: 100vh;
@@ -27,6 +29,9 @@ import CHeader from "./components/title";
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  /* 标题栏是 position: fixed，不占文档流。原先没有让位，正文一直被它盖着一截。 */
+  padding-top: 38px;
+  box-sizing: border-box;
 }
 
 .app-body > * {
