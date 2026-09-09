@@ -169,6 +169,45 @@ async function selectBlblCreativeStatement(page, data) {
   await page.waitForTimeout(300);
 }
 
+/**
+ * 【闪星者补丁】定位投稿页的视频文件输入框。
+ *
+ * 上游写死 `.bcc-upload input[type="file"]`，但 B 站已经改版：该输入框现在既没有
+ * 类名、父元素也没有 `bcc-upload` 类，于是 waitForSelector 会一直等到 5 分钟超时，
+ * 日志里安静得没有任何线索。上游至今未修。
+ *
+ * 这里做成候选链而不是直接替换：上游那条写在最前面，将来上游修好了照样命中，
+ * 我们的兜底也不会打架。
+ *
+ * 页面上有两个 name="buploader" 的输入框，另一个只收 .txt（字幕），
+ * 必须按 accept 里是否包含视频扩展名来区分。
+ */
+async function resolveBlblUploadInput(page) {
+  const deadline = Date.now() + WAIT_SELECTOR_APPEAR_MS;
+  while (Date.now() < deadline) {
+    // 1) 上游原本的选择器
+    const legacy = await page.$('.bcc-upload input[type="file"]');
+    if (legacy) {
+      console.log('[blbl] 命中上游选择器 .bcc-upload input[type="file"]');
+      return legacy;
+    }
+    // 2) 改版后的结构：按 accept 判断哪个才是收视频的
+    const inputs = await page.$$('input[type="file"]');
+    for (const input of inputs) {
+      const accept = await page.evaluate(
+        (el) => el.getAttribute("accept") || "",
+        input
+      );
+      if (/\.mp4|\.mov|\.mkv|\.flv/i.test(accept)) {
+        console.log(`[blbl] 命中视频文件输入框，accept=${accept.slice(0, 40)}…`);
+        return input;
+      }
+    }
+    await page.waitForTimeout(1000);
+  }
+  throw new Error("未找到哔哩哔哩视频文件输入框");
+}
+
 export default async function (page, data, window, event) {
   const isDraftMode =
     data.publishMode === "draft" || data.publishToDraft === true;
@@ -176,10 +215,8 @@ export default async function (page, data, window, event) {
 
   console.log(data);
   try {
-    let sel = '.bcc-upload input[type="file"]';
-    await page.waitForSelector(sel, { timeout: WAIT_SELECTOR_APPEAR_MS });
-    const uploadInputs = await page.$(sel);
-    await uploadInputs.uploadFile(path.resolve(data.filePath));
+    const uploadInput = await resolveBlblUploadInput(page);
+    await uploadInput.uploadFile(path.resolve(data.filePath));
   } catch (err) {
     console.error("文件上传失败:", err);
   }
