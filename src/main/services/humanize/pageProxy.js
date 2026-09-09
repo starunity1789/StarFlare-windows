@@ -111,7 +111,7 @@ export function humanizePage(page, options = {}) {
   // keyboard 也要包一层：发布器里有直接用 page.keyboard.type 写正文的
   const keyboardProxy = page.keyboard
     ? new Proxy(page.keyboard, {
-        get(target, prop, receiver) {
+        get(target, prop) {
           if (prop === "type") {
             return async (text, opts = {}) => {
               // 调用方自己指定了 delay 就尊重它，只在没指定时接管
@@ -121,14 +121,18 @@ export function humanizePage(page, options = {}) {
               return humanType(page, text, speed);
             };
           }
-          const value = Reflect.get(target, prop, receiver);
+          // receiver 必须传 target 而不是代理本身。
+          // puppeteer 的 Page / Mouse / Keyboard 大量使用 #private 字段，
+          // 若把代理当作 this 去执行原型上的 getter，就会抛
+          // 「Cannot read private member from an object whose class did not declare it」。
+          const value = Reflect.get(target, prop, target);
           return typeof value === "function" ? value.bind(target) : value;
         },
       })
     : page.keyboard;
 
   return new Proxy(page, {
-    get(target, prop, receiver) {
+    get(target, prop) {
       if (prop === "keyboard") return keyboardProxy;
 
       if (prop === "type" && nativeType) {
@@ -161,7 +165,8 @@ export function humanizePage(page, options = {}) {
         };
       }
 
-      const value = Reflect.get(target, prop, receiver);
+      // 同上：一律以真实对象为 this，避免击穿 puppeteer 的私有字段
+      const value = Reflect.get(target, prop, target);
       return typeof value === "function" ? value.bind(target) : value;
     },
   });
