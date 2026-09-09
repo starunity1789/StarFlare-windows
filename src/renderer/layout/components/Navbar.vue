@@ -67,18 +67,22 @@
         <el-table-column label="账号" width="70" align="center">
           <template slot-scope="scope">{{ wsAccountCount(scope.row.id) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="220" align="right">
+        <el-table-column label="操作" width="270" align="right">
           <template slot-scope="scope">
-            <el-button
-              v-if="scope.row.id !== wsStore.activeId"
-              size="mini"
-              @click="wsStore.setActive(scope.row.id)"
-              >设为当前</el-button
-            >
-            <el-button size="mini" @click="startRename(scope.row)">重命名</el-button>
-            <el-button size="mini" type="danger" plain @click="removeWs(scope.row)"
-              >删除</el-button
-            >
+            <div class="ws-actions">
+              <el-button
+                v-if="scope.row.id !== wsStore.activeId"
+                size="mini"
+                @click="wsStore.setActive(scope.row.id)"
+                >设为当前</el-button
+              >
+              <el-button size="mini" @click="startRename(scope.row)"
+                >重命名</el-button
+              >
+              <el-button size="mini" type="danger" plain @click="removeWs(scope.row)"
+                >删除</el-button
+              >
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -192,7 +196,6 @@ export default {
       activeIndex: "/",
       getAccoutIndex: "",
       ptConfig,
-      wsStore: useWorkspaceStore(),
       maxWorkspaces: MAX_WORKSPACES,
       showWsDialog: false,
       newWsName: "",
@@ -208,6 +211,11 @@ export default {
     };
   },
   computed: {
+    // Pinia store 必须放在 computed 里。放进 data 会被 Vue 2 的 observer 遍历，
+    // store 上的 getter（activeName 等）会被快照，改名后顶栏不刷新。
+    wsStore() {
+      return useWorkspaceStore();
+    },
     mediaMenuItemIndex() {
       return this.getAccoutIndex || MEDIA_MENU_NO_ACCOUNT;
     },
@@ -516,6 +524,16 @@ export default {
   font-family: Consolas, "Courier New", monospace;
   font-size: 12px;
   color: #909399;
+}
+.ws-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+.ws-actions .el-button + .el-button {
+  margin-left: 0;
 }
 .ws-create {
   display: flex;
