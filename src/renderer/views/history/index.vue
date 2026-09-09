@@ -136,29 +136,7 @@ export default {
 </script>
 
 <style lang="scss" scoped>
-.page-shell {
-  padding: 20px 24px 32px;
-  overflow-y: auto;
-  height: 100%;
-  box-sizing: border-box;
-}
-.page-header {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--line);
-  margin-bottom: 16px;
-}
-.page-title { margin: 0; font-size: 18px; font-weight: 700; }
-.page-desc { margin: 4px 0 0; font-size: 12.5px; color: var(--ink-2); }
-.header-actions { display: flex; gap: 8px; align-items: center; }
-.section-card { margin-bottom: 16px; }
-.card-header { display: flex; align-items: center; gap: 10px; }
 .date { font-family: var(--mono); font-weight: 600; }
-.muted { color: var(--ink-3); font-size: 12px; }
 .pt-line { display: flex; align-items: center; gap: 8px; line-height: 2; }
 .pt-name { min-width: 64px; font-weight: 500; font-size: 12.5px; }
-.empty { padding: 40px 0; text-align: center; color: var(--ink-3); font-size: 13px; }
 </style>

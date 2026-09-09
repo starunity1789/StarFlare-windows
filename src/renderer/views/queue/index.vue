@@ -125,29 +125,11 @@ export default {
 </script>
 
 <style lang="scss" scoped>
+/* 同上 */
 .page-shell {
-  padding: 20px 24px 32px;
-  overflow-y: auto;
-  height: 100%;
-  box-sizing: border-box;
   max-width: 900px;
 }
-.page-header {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--line);
-  margin-bottom: 16px;
-}
-.page-title { margin: 0; font-size: 18px; font-weight: 700; }
-.page-desc { margin: 4px 0 0; font-size: 12.5px; color: var(--ink-2); max-width: 62ch; }
-.section-card { margin-bottom: 14px; }
-.card-header { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 13px; }
-.muted { color: var(--ink-3); font-size: 12px; font-weight: 400; margin-left: auto; }
 .chips { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.empty { padding: 28px 0; text-align: center; color: var(--ink-3); font-size: 13px; line-height: 1.9; }
 .running { display: flex; align-items: center; gap: 10px; }
 .foot-note {
   font-size: 11.5px;

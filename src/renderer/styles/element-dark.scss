@@ -274,3 +274,148 @@
 .el-divider {
   background-color: var(--line);
 }
+
+/* ──────────────────────────────────────────────
+ * 第二轮：把上一版漏掉的浅色补齐。
+ * 主要是 is-plain 系列按钮和输入框的字数统计 ——
+ * 它们在暗色界面里是最扎眼的白块。
+ * ────────────────────────────────────────────── */
+
+/* plain 按钮：Element 默认是「浅底 + 主题色文字」，暗色下就是白块 */
+.el-button.is-plain,
+.el-button--default.is-plain {
+  background: var(--surface-2);
+  border-color: var(--line);
+  color: var(--ink-2);
+}
+.el-button.is-plain:hover,
+.el-button.is-plain:focus {
+  background: var(--surface-3);
+  border-color: #3a4757;
+  color: var(--ink);
+}
+.el-button--primary.is-plain {
+  background: var(--flare-soft);
+  border-color: var(--flare-line);
+  color: var(--flare);
+}
+.el-button--primary.is-plain:hover,
+.el-button--primary.is-plain:focus {
+  background: var(--flare);
+  border-color: var(--flare);
+  color: #1a1408;
+}
+.el-button--success.is-plain {
+  background: var(--ok-soft);
+  border-color: #1f4736;
+  color: var(--ok);
+}
+.el-button--success.is-plain:hover,
+.el-button--success.is-plain:focus {
+  background: var(--ok);
+  border-color: var(--ok);
+  color: #06120c;
+}
+.el-button--warning,
+.el-button--warning.is-plain {
+  background: var(--flare-soft);
+  border-color: var(--flare-line);
+  color: var(--flare);
+}
+.el-button--warning:hover,
+.el-button--warning.is-plain:hover,
+.el-button--warning:focus,
+.el-button--warning.is-plain:focus {
+  background: var(--flare);
+  border-color: var(--flare);
+  color: #1a1408;
+}
+.el-button--info,
+.el-button--info.is-plain {
+  background: var(--surface-3);
+  border-color: var(--line);
+  color: var(--ink-2);
+}
+.el-button--info:hover,
+.el-button--info.is-plain:hover {
+  background: #2f3a49;
+  color: var(--ink);
+}
+
+/* 输入框的字数统计：默认是白底，暗色里会浮出一小块白 */
+.el-input__count,
+.el-input__count-inner,
+.el-textarea .el-input__count {
+  background: transparent;
+  color: var(--ink-3);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+/* 多选框里的标签 */
+.el-select .el-tag {
+  background: var(--surface-3);
+  border-color: var(--line);
+  color: var(--ink);
+}
+.el-select .el-tag .el-tag__close {
+  background: transparent;
+  color: var(--ink-3);
+}
+.el-select .el-tag .el-tag__close:hover {
+  background: var(--bad);
+  color: #fff;
+}
+.el-select__input,
+.el-select .el-input__inner {
+  color: var(--ink);
+}
+
+/* 弹窗内的分隔与滚动区 */
+.el-dialog__header {
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+  padding: 14px 20px;
+}
+.el-dialog__body {
+  padding: 18px 20px;
+}
+.el-dialog__footer {
+  border-top: 1px solid var(--line);
+  padding: 14px 20px;
+}
+
+/* 表格里的固定列与滚动条阴影 */
+.el-table__fixed-right::before,
+.el-table__fixed::before {
+  background-color: var(--line);
+}
+.el-table__body-wrapper::-webkit-scrollbar-thumb {
+  background: #2b3644;
+}
+
+/* 加载遮罩 */
+.el-loading-mask {
+  background-color: rgba(14, 19, 26, 0.72);
+}
+.el-loading-spinner .path {
+  stroke: var(--flare);
+}
+
+/* 分页与空状态 */
+.el-pagination button,
+.el-pagination span:not([class*="suffix"]) {
+  color: var(--ink-2);
+}
+.el-pager li {
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+.el-pager li.active {
+  color: var(--flare);
+}
+
+/* 气泡确认框 */
+.el-popconfirm__main {
+  color: var(--ink);
+}

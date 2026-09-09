@@ -17,15 +17,20 @@ const version = require("../../../package.json").version;
 
 function resolveWindowsWindowIcon() {
   if (!platform().includes("win32")) return undefined;
-  const nextToExe = path.join(
-    path.dirname(process.execPath),
-    "matrixmedia.ico"
-  );
-  if (fs.existsSync(nextToExe)) return nextToExe;
-  const inResources = path.join(process.resourcesPath, "matrixmedia.ico");
-  if (fs.existsSync(inResources)) return inResources;
-  const dev = path.join(__dirname, "../../lib/icons/icon.ico");
-  if (fs.existsSync(dev)) return dev;
+  // 上游找的是 matrixmedia.ico，但打包配置里从来没有产出过这个文件，
+  // 于是前两条分支永远落空。这里按实际会存在的位置依次尝试。
+  const candidates = [
+    path.join(path.dirname(process.execPath), "starflare.ico"),
+    path.join(process.resourcesPath || "", "starflare.ico"),
+    path.join(process.resourcesPath || "", "icon.ico"),
+    path.join(__dirname, "../../lib/icons/icon.ico"),
+    path.join(__dirname, "../lib/icons/icon.ico"),
+  ];
+  for (const p of candidates) {
+    try {
+      if (p && fs.existsSync(p)) return p;
+    } catch (_) {}
+  }
   return undefined;
 }
 

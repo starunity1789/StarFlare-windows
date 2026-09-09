@@ -258,42 +258,9 @@ export default {
 </script>
 
 <style lang="scss" scoped>
+/* 设置项说明是长句，限制行宽便于阅读 */
 .page-shell {
-  padding: 20px 24px 32px;
-  overflow-y: auto;
-  height: 100%;
-  box-sizing: border-box;
   max-width: 900px;
-}
-.page-header {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--line);
-  margin-bottom: 16px;
-}
-.page-title {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 700;
-}
-.page-desc {
-  margin: 4px 0 0;
-  font-size: 12.5px;
-  color: var(--ink-2);
-  max-width: 62ch;
-}
-.section-card {
-  margin-bottom: 14px;
-}
-.card-header {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  font-size: 13px;
-  font-weight: 600;
 }
 .idx {
   font-family: var(--mono);
@@ -303,12 +270,6 @@ export default {
   background: var(--flare-soft);
   padding: 1px 6px;
   border-radius: 3px;
-}
-.muted {
-  margin-left: auto;
-  color: var(--ink-3);
-  font-size: 11px;
-  font-weight: 400;
 }
 .opt {
   display: flex;
@@ -346,12 +307,6 @@ export default {
 .unit {
   color: var(--ink-3);
   font-size: 12px;
-}
-.section-tip {
-  font-size: 12.5px;
-  color: var(--ink-2);
-  line-height: 1.7;
-  margin: 0 0 8px;
 }
 .footer-bar {
   display: flex;
