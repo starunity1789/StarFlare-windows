@@ -73,6 +73,12 @@ const BATCH_WINDOW_MS = 2 * 60 * 1000;
  */
 const TASK_WATCHDOG_MS = 45 * 60 * 1000;
 
+/** 看门狗超时可由 pacing 配置覆盖，便于测试注入短超时 */
+function watchdogMsOf(pacing) {
+  const v = pacing && Number(pacing.watchdogMs);
+  return Number.isFinite(v) && v > 0 ? v : TASK_WATCHDOG_MS;
+}
+
 export function createPuppeteerTaskRuntime({ runTask, getPacingConfig }) {
   // 每次现读而不是启动时定死：改完风控设置立刻生效，不必重启
   const pacingOf = () =>
@@ -256,11 +262,12 @@ export function createPuppeteerTaskRuntime({ runTask, getPacingConfig }) {
     activeStartedAt = Date.now();
     activeStep = "";
 
+    const watchdogMs = watchdogMsOf(pacingOf());
     watchdog = setTimeout(() => {
       watchdog = null;
       if (doneCalled) return;
       const pt = (next.data && next.data.pt) || "未知平台";
-      const min = Math.round(TASK_WATCHDOG_MS / 60000);
+      const min = Math.max(1, Math.round(watchdogMs / 60000));
       const message = `${pt} 超过 ${min} 分钟没有回执，已跳过以放行后续平台`;
       console.warn(`[watchdog] ${message}`);
       // 先试着让发布器自己收尾，它没有取消入口时再直接回执
@@ -275,7 +282,7 @@ export function createPuppeteerTaskRuntime({ runTask, getPacingConfig }) {
         });
       } catch (_) {}
       queueDone();
-    }, TASK_WATCHDOG_MS);
+    }, watchdogMs);
 
     runTask(runtimeTask, queueDone);
   };
@@ -383,7 +390,7 @@ export function createPuppeteerTaskRuntime({ runTask, getPacingConfig }) {
           platform: activePt,
           step: activeStep,
           elapsedMs: Date.now() - activeStartedAt,
-          watchdogMs: TASK_WATCHDOG_MS,
+          watchdogMs: watchdogMsOf(pacingOf()),
         };
       }
       return { phase: "idle", platform: "" };
