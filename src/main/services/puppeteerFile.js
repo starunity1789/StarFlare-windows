@@ -618,13 +618,18 @@ async function doUpload(data, transport, queueDone, runtimeTask) {
         payload.status === true &&
         !payload.skipped;
       const replied = transport.reply(channel, ...args);
-      if (ok) finishOnce();
+      if (ok) {
+        taskSucceeded = true;
+        finishOnce();
+      }
       return replied;
     },
   });
 
   // 小红书 + 真实 Chrome 浏览器发布（替代 Electron BrowserWindow）
   let _realChromeFallback = false;
+  // 本次任务是否真的发布成功，决定发布后要不要关掉真实 Chrome
+  let taskSucceeded = false;
 
   const runRealChrome = async () => {
     if (finished) return;
@@ -1007,21 +1012,45 @@ async function doUpload(data, transport, queueDone, runtimeTask) {
       });
       finishOnce();
     } finally {
-      // 保存 browser 引用和 Chrome 子进程 PID，下次 runRealChrome 时
-      // 先杀死旧进程释放 userDataDir 的 profile 锁，避免新实例打开 about:blank。
-      // 这里只断开 puppeteer ↔ Chrome 的 DevTools 连接，不杀死 Chrome 进程，
-      // 让用户可以在浏览器中手动完成操作或查看结果。
       if (realBrowser) {
-        _lastRealChromeBrowser = realBrowser;
-        try {
-          const proc = realBrowser.process();
-          _lastRealChromePid = proc && proc.pid ? proc.pid : null;
-        } catch (_) {
-          _lastRealChromePid = null;
+        // 只有「发布成功」且用户勾了发布后关窗时才关。失败、跳过、结果未确认
+        // 一律保留窗口 —— 那恰恰是需要打开看一眼或手动补完的时候。
+        const shouldClose =
+          data.closeWindowAfterPublish === true && taskSucceeded;
+
+        if (shouldClose) {
+          // 必须优雅关闭。强杀会把 profile 的退出状态弄脏，下次启动 Chrome
+          // 会挂出「未正确关闭」的恢复气泡，甚至卡在骨架屏。
+          console.log(`[real-chrome][${data.pt}] 发布成功，按设置关闭浏览器`);
+          try {
+            await realBrowser.close();
+            _lastRealChromeBrowser = null;
+            _lastRealChromePid = null;
+          } catch (e) {
+            console.warn(
+              `[real-chrome][${data.pt}] 关闭浏览器失败，改为断开连接:`,
+              (e && e.message) || e
+            );
+            try {
+              realBrowser.disconnect();
+            } catch (_) {}
+          }
+        } else {
+          // 保存 browser 引用和 Chrome 子进程 PID，下次 runRealChrome 时
+          // 先杀死旧进程释放 userDataDir 的 profile 锁，避免新实例打开 about:blank。
+          // 这里只断开 puppeteer ↔ Chrome 的 DevTools 连接，不杀死 Chrome 进程，
+          // 让用户可以在浏览器中手动完成操作或查看结果。
+          _lastRealChromeBrowser = realBrowser;
+          try {
+            const proc = realBrowser.process();
+            _lastRealChromePid = proc && proc.pid ? proc.pid : null;
+          } catch (_) {
+            _lastRealChromePid = null;
+          }
+          try {
+            realBrowser.disconnect();
+          } catch (_) {}
         }
-        try {
-          realBrowser.disconnect();
-        } catch (_) {}
       }
     }
   };

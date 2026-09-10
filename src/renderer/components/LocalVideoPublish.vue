@@ -108,12 +108,19 @@
             它只对「内置窗口」模式的账号有效（在账号中心逐个设置）。
           </div>
         </el-form-item>
-        <el-form-item v-if="thisShow" label="发布完是否关闭窗口">
+        <el-form-item
+          v-if="thisShow || realBrowserCount"
+          label="发布完是否关闭窗口"
+        >
           <el-switch
             v-model="closeWindow"
             active-text="关闭"
             inactive-text="不关闭"
           />
+          <div v-if="realBrowserCount" class="show-hint">
+            只在该平台<strong>发布成功</strong>时才关闭 Chrome；失败、跳过或结果未确认时
+            一律保留窗口，方便你查看或手动补完。
+          </div>
         </el-form-item>
       </el-form>
 
@@ -630,6 +637,17 @@ export default {
      * 真实浏览器路径是 puppeteerCore.launch({ headless: false })，窗口必定可见，
      * 从不读 data.show —— 全是真实浏览器时这个开关不生效，不该让用户去拨。
      */
+    /** 已勾选账号里走真实浏览器的数量 */
+    realBrowserCount() {
+      const ids = new Set(this.checkedPlatformIds || []);
+      let n = 0;
+      for (const group of this.treeData || []) {
+        for (const child of group.children || []) {
+          if (ids.has(child.id) && child.useRealBrowser) n += 1;
+        }
+      }
+      return n;
+    },
     builtInWindowCount() {
       const ids = new Set(this.checkedPlatformIds || []);
       let n = 0;
@@ -1567,9 +1585,10 @@ export default {
         const partition = buildPartition(p.wsId, p.pt);
         const taskId = Date.now() + Math.random();
         const shouldShow = this.thisShow;
-        const shouldCloseWindowAfterPublish = shouldShow
-          ? this.closeWindow
-          : true;
+        // 开关可见时就按它走。原先 thisShow 为 false 时恒为 true，
+        // 而真实浏览器下 thisShow 必为 false —— 等于用户永远改不了。
+        const shouldCloseWindowAfterPublish =
+          shouldShow || this.realBrowserCount ? this.closeWindow : true;
         const video = this.buildPlatformVideoPayload(p, baseVideo);
         const effectiveMode = resolveEffectivePublishMode(isDraftMode, p);
         if (this.scheduledPublish && !effectiveMode.publishToDraft) {
@@ -1969,9 +1988,9 @@ export default {
           const partition = buildPartition(p.wsId, p.pt);
           const taskId = Date.now() + Math.random();
           const shouldShow = this.thisShow;
-          const shouldCloseWindowAfterPublish = shouldShow
-            ? this.closeWindow
-            : true;
+          // 同上：开关可见时按它走
+          const shouldCloseWindowAfterPublish =
+            shouldShow || this.realBrowserCount ? this.closeWindow : true;
           const creativeStatement = this.getPlatformStatement(p.id);
           const effectiveMode = resolveEffectivePublishMode(isDraftMode, p);
 
