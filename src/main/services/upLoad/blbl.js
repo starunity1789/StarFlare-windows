@@ -15,6 +15,59 @@ import {
   buildPlatformVideoText,
   normalizeVideoTags,
 } from "../../../shared/videoMetadata.js";
+import { captureFailureScene } from "../forensics.js";
+
+/** 上传完成的判定上限。原先复用 3 小时的弱网档，但那是「等上传」的上限，
+ *  不是「等某个 class 出现」的上限——选择器一旦失效就静默等满 3 小时，
+ *  把整条串行队列堵死。这里收到 25 分钟，日常体量足够。 */
+const WAIT_BLBL_UPLOAD_MS = 25 * 60 * 1000;
+
+/**
+ * 等待视频上传完成。
+ *
+ * B 站改版频繁，`.file-item-content-status .success` 已经失效过一次
+ * （同期 `.bcc-upload` 也失效了）。这里不再盲等：每 30 秒把页面上能找到的
+ * 上传状态文本打进日志，超时再存一份现场，好让下一次能直接改对选择器。
+ */
+async function waitForBlblUpload(page) {
+  const started = Date.now();
+  let lastLogged = 0;
+  while (Date.now() - started < WAIT_BLBL_UPLOAD_MS) {
+    const snap = await page
+      .evaluate(() => {
+        const done = !!document.querySelector(
+          ".file-item-content-status .success"
+        );
+        const texts = [];
+        for (const sel of [
+          ".file-item-content-status",
+          ".file-item-content-progress",
+          ".upload-progress",
+          "[class*='progress']",
+          "[class*='upload-status']",
+        ]) {
+          for (const el of document.querySelectorAll(sel)) {
+            const t = (el.textContent || "").trim().replace(/\s+/g, " ");
+            if (t && t.length < 60 && !texts.includes(t)) texts.push(t);
+          }
+        }
+        return { done, texts: texts.slice(0, 6) };
+      })
+      .catch(() => null);
+    if (snap && snap.done) return true;
+    const elapsed = Date.now() - started;
+    if (elapsed - lastLogged >= 30000) {
+      lastLogged = elapsed;
+      console.log(
+        `[blbl] 等待上传完成 ${Math.round(elapsed / 1000)}s，页面状态: ${
+          snap && snap.texts.length ? snap.texts.join(" | ") : "（没抓到状态文本）"
+        }`
+      );
+    }
+    await page.waitForTimeout(2000);
+  }
+  return false;
+}
 
 async function waitForBlblAutoCover(page) {
   await pollPageUntil(
@@ -301,18 +354,17 @@ export default async function (page, data, window, event) {
     console.error("❌ 输入标签失败", e);
   }
 
-  try {
-    // 用 pollPageUntil 替代 waitForSelector，避免 puppeteer 默认 protocolTimeout
-    // (约 180s) 把单次 Runtime.callFunctionOn 砍掉，导致弱网/大文件场景下假性超时。
-    await pollPageUntil(
-      page,
-      () => !!document.querySelector(".file-item-content-status .success"),
-      WAIT_UPLOAD_PROCESSING_MS,
-      2000,
-      "等待哔哩哔哩视频上传完成超时"
+  const uploadConfirmed = await waitForBlblUpload(page);
+  if (!uploadConfirmed) {
+    console.warn(
+      "[blbl] 未能确认上传完成（选择器可能已失效），保存现场后继续后续步骤"
     );
-  } catch (e) {
-    console.warn("哔哩哔哩视频上传未完成，跳过后续步骤:", e?.message || e);
+    await captureFailureScene({
+      page,
+      platform: "哔哩哔哩",
+      reason: "上传完成判定超时",
+      extra: { selector: ".file-item-content-status .success" },
+    }).catch(() => {});
   }
 
   await handleBlblCover(page);

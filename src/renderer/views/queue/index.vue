@@ -47,14 +47,34 @@
         到「发布台」选视频发布后，这里会显示各平台的进度。
       </div>
       <div v-else class="running">
-        <el-tag type="warning" size="small">进行中</el-tag>
-        <span class="muted">队列中还有 {{ queued }} 个任务</span>
+        <template v-if="snapshot.phase === 'gap'">
+          <el-tag type="info" size="small">间隔等待</el-tag>
+          <span class="run-line">
+            按风控设置等待中，约 {{ formatMs(snapshot.remainMs) }}后开始
+            <strong>{{ snapshot.platform }}</strong>
+          </span>
+        </template>
+        <template v-else-if="snapshot.phase === 'running'">
+          <el-tag type="warning" size="small">进行中</el-tag>
+          <span class="run-line">
+            正在执行 <strong>{{ snapshot.platform }}</strong>，已运行
+            {{ formatMs(snapshot.elapsedMs) }}
+            <span class="muted">
+              （超过 {{ Math.round((snapshot.watchdogMs || 0) / 60000) }}
+              分钟无回执会自动跳过，不会卡住后面的平台）
+            </span>
+          </span>
+        </template>
+        <template v-else>
+          <el-tag type="warning" size="small">进行中</el-tag>
+        </template>
+        <span class="muted queued-count">队列中还有 {{ queued }} 个任务</span>
       </div>
     </el-card>
 
     <p class="foot-note">
-      逐平台的实时时间线、预检清单与倒计时确认属于 P3 / P4 的内容，尚未接入。
-      当前这一页只反映策略与队列的整体状态。
+      这里显示当前平台、已运行时长与间隔倒计时。逐平台的完整时间线、预检清单与
+      倒计时确认属于 P3 / P4 的内容，尚未接入。
     </p>
   </div>
 </template>
@@ -70,6 +90,7 @@ export default {
       running: false,
       queued: 0,
       breaker: { consecutive: 0, threshold: 2, tripped: false },
+      snapshot: { phase: "idle", platform: "" },
       pacing: { minGapMinutes: 3, maxGapMinutes: 8, avoidRoundClock: true },
       humanize: { enabled: true, speed: "normal", mouseTrail: true },
       timer: null,
@@ -81,6 +102,7 @@ export default {
     },
     statusText() {
       if (this.breaker.tripped) return "已熔断，后续平台被跳过";
+      if (this.snapshot.phase === "gap") return "平台间隔等待中";
       return this.running ? "有任务正在执行" : "空闲";
     },
   },
@@ -89,7 +111,7 @@ export default {
     if (s.pacing) this.pacing = { ...this.pacing, ...s.pacing };
     if (s.humanize) this.humanize = { ...this.humanize, ...s.humanize };
     this.refresh();
-    this.timer = setInterval(this.refresh, 3000);
+    this.timer = setInterval(this.refresh, 1000);
   },
   beforeDestroy() {
     if (this.timer) clearInterval(this.timer);
@@ -102,9 +124,16 @@ export default {
         this.running = !!res.busy;
         this.queued = res.queued || 0;
         if (res.breaker) this.breaker = res.breaker;
+        if (res.running) this.snapshot = res.running;
       } catch (_) {
         /* 主进程还没起来时忽略 */
       }
+    },
+    formatMs(ms) {
+      const total = Math.max(0, Math.round((ms || 0) / 1000));
+      const m = Math.floor(total / 60);
+      const sec = total % 60;
+      return m ? `${m} 分 ${sec} 秒` : `${sec} 秒`;
     },
     async resetBreaker() {
       try {
@@ -126,6 +155,13 @@ export default {
 
 <style lang="scss" scoped>
 /* 同上 */
+.run-line {
+  font-size: 13px;
+  line-height: 1.7;
+}
+.queued-count {
+  margin-left: auto;
+}
 .page-shell {
   max-width: 900px;
 }

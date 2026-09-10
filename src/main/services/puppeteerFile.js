@@ -61,6 +61,17 @@ export function createIpcTransport(ipcEvent) {
 /** 上一个任务结束后多久之内，仍视为同一批连续发布 */
 const BATCH_WINDOW_MS = 2 * 60 * 1000;
 
+/**
+ * 单个平台占用队列的上限。
+ *
+ * 串行队列靠任务自己回执来放行下一个，任何一个发布器卡住就会把整批堵死——
+ * 哔哩哔哩等待上传完成的选择器一旦失效，就会静默等满 3 小时，抖音、小红书
+ * 全部排在后面发不出去。这里兜底：超时就强制放行，让后面的平台继续。
+ *
+ * 取值要盖得住正常的大文件上传，又不能让一次卡死吃掉一整天。
+ */
+const TASK_WATCHDOG_MS = 45 * 60 * 1000;
+
 export function createPuppeteerTaskRuntime({ runTask, getPacingConfig }) {
   // 每次现读而不是启动时定死：改完风控设置立刻生效，不必重启
   const pacingOf = () =>
@@ -77,6 +88,11 @@ export function createPuppeteerTaskRuntime({ runTask, getPacingConfig }) {
   // 间隔等待期间 taskBusy 为真但 activeTask 为空，必须单独记住这个任务，
   // 否则「中止全部」会清掉队列却留下 taskBusy=true，队列从此卡死。
   let pendingDuringGap = null;
+  // 供「发布队列」页显示「现在到底在干什么」：串行 + 随机间隔的组合下，
+  // 界面不说话就分不清是卡死还是在按风控等待，用户只能干瞪眼。
+  let activePt = "";
+  let activeStartedAt = 0;
+  let gapUntil = 0;
 
   const clearGapTimer = () => {
     if (gapTimer) {
@@ -125,9 +141,11 @@ export function createPuppeteerTaskRuntime({ runTask, getPacingConfig }) {
       );
       clearGapTimer();
       pendingDuringGap = next;
+      gapUntil = Date.now() + gap;
       gapTimer = setTimeout(() => {
         gapTimer = null;
         pendingDuringGap = null;
+        gapUntil = 0;
         startTask(next);
       }, gap);
       return;
@@ -138,6 +156,7 @@ export function createPuppeteerTaskRuntime({ runTask, getPacingConfig }) {
   const startTask = (next) => {
     let cancelHandler = null;
     let doneCalled = false;
+    let watchdog = null;
     const runtimeTask = {
       ...next,
       setCancelHandler(handler) {
@@ -147,12 +166,20 @@ export function createPuppeteerTaskRuntime({ runTask, getPacingConfig }) {
     const queueDone = () => {
       if (doneCalled) return;
       doneCalled = true;
+      if (watchdog) {
+        clearTimeout(watchdog);
+        watchdog = null;
+      }
       try {
         if (typeof next.userOnFinish === "function") {
           next.userOnFinish();
         }
       } finally {
-        if (activeTask === runtimeTask) activeTask = null;
+        if (activeTask === runtimeTask) {
+          activeTask = null;
+          activePt = "";
+          activeStartedAt = 0;
+        }
         taskBusy = false;
         lastFinishedAt = Date.now();
         processNextTask();
@@ -166,6 +193,30 @@ export function createPuppeteerTaskRuntime({ runTask, getPacingConfig }) {
       }
     };
     activeTask = runtimeTask;
+    activePt = (next.data && next.data.pt) || "";
+    activeStartedAt = Date.now();
+
+    watchdog = setTimeout(() => {
+      watchdog = null;
+      if (doneCalled) return;
+      const pt = (next.data && next.data.pt) || "未知平台";
+      const min = Math.round(TASK_WATCHDOG_MS / 60000);
+      const message = `${pt} 超过 ${min} 分钟没有回执，已跳过以放行后续平台`;
+      console.warn(`[watchdog] ${message}`);
+      // 先试着让发布器自己收尾，它没有取消入口时再直接回执
+      try {
+        if (typeof cancelHandler === "function") cancelHandler("watchdog");
+      } catch (_) {}
+      try {
+        next.transport.reply("puppeteerFile-done", {
+          ...next.data,
+          status: false,
+          message,
+        });
+      } catch (_) {}
+      queueDone();
+    }, TASK_WATCHDOG_MS);
+
     runTask(runtimeTask, queueDone);
   };
 
@@ -246,6 +297,25 @@ export function createPuppeteerTaskRuntime({ runTask, getPacingConfig }) {
     },
     getQueueSize() {
       return taskQueue.length;
+    },
+    /** 当前正在执行 / 正在等间隔的快照，供界面区分「卡住」与「按风控等待」 */
+    runningSnapshot() {
+      if (pendingDuringGap) {
+        return {
+          phase: "gap",
+          platform: (pendingDuringGap.data && pendingDuringGap.data.pt) || "",
+          remainMs: Math.max(0, gapUntil - Date.now()),
+        };
+      }
+      if (activeTask) {
+        return {
+          phase: "running",
+          platform: activePt,
+          elapsedMs: Date.now() - activeStartedAt,
+          watchdogMs: TASK_WATCHDOG_MS,
+        };
+      }
+      return { phase: "idle", platform: "" };
     },
     isBusy() {
       return taskBusy;
@@ -378,6 +448,7 @@ export function registerPuppeteerIpc() {
     busy: puppeteerTaskRuntime.isBusy(),
     queued: puppeteerTaskRuntime.getQueueSize(),
     breaker: puppeteerTaskRuntime.breakerSnapshot(),
+    running: puppeteerTaskRuntime.runningSnapshot(),
   }));
   ipcMain.handle("publish:resetBreaker", async () => {
     puppeteerTaskRuntime.resetBreaker();
