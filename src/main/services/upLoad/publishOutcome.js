@@ -11,8 +11,11 @@ export const PUBLISH_NAVIGATE_WAIT_MS = 5000;
 export const PUBLISH_ABNORMAL_MESSAGE =
   "发布异常：点击发布后页面地址未变化、也没出现成功标志，可能未真正发布，请到平台确认";
 
-/** 页面内成功标志的等待上限。哔哩哔哩的成功态要几十秒才渲染出来 */
-export const IN_PAGE_SUCCESS_WAIT_MS = 90 * 1000;
+/**
+ * 页面内成功标志的等待上限。
+ * 连同点击后固定等待的 5 秒，成功态最迟在点击后约 15 秒内出现即可判定成功。
+ */
+export const IN_PAGE_SUCCESS_WAIT_MS = 10 * 1000;
 
 /**
  * 有些平台发布成功后并不跳转，而是就地把页面换成成功态
@@ -31,7 +34,7 @@ async function waitInPageSuccess(page, markers, timeoutMs) {
       }, markers)
       .catch(() => false);
     if (hit) return true;
-    await delay(page, 1500);
+    await delay(page, 1000);
   }
   return false;
 }
