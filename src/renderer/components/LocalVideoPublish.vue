@@ -94,37 +94,12 @@
       width="800px"
       @close="handlePlatformClose"
     >
-      <el-form class="video-form">
-        <el-form-item label="是否显示自动化发布过程">
-          <el-switch
-            v-model="thisShow"
-            :disabled="!builtInWindowCount"
-            active-text="显示"
-            inactive-text="不显示"
-          />
-          <div v-if="!builtInWindowCount" class="show-hint">
-            已勾选的账号都走真实浏览器，Chrome 窗口必定可见，这个开关对它们不生效。
-            人机验证、短信验证、封面选择都需要你在窗口里亲自处理。
-            它只对「内置窗口」模式的账号有效（在账号中心逐个设置）。
-          </div>
-        </el-form-item>
-        <el-form-item
-          v-if="thisShow || realBrowserCount"
-          label="发布完是否关闭窗口"
-        >
-          <el-switch
-            v-model="closeWindow"
-            active-text="关闭"
-            inactive-text="不关闭"
-          />
-          <div v-if="realBrowserCount" class="show-hint">
-            只在该平台<strong>发布成功</strong>时才关闭 Chrome；失败、跳过或结果未确认时
-            一律保留窗口，方便你查看或手动补完。
-          </div>
-        </el-form-item>
-      </el-form>
 
       <el-divider content-position="left">账号平台选择</el-divider>
+      <p class="step-tip">
+        勾选这一期要发的平台，下一步进入发射台，逐个手动上传发布。
+        创作声明、封面、分区等平台自己的选项，在各平台页面上按需设置。
+      </p>
 
       <div v-if="treeData.length > 0" class="platform-tree-toolbar">
         <el-checkbox
@@ -134,32 +109,6 @@
         >
           全选
         </el-checkbox>
-        <span class="batch-statement-wrap">
-          <span class="batch-statement-label">批量声明</span>
-          <el-select
-            v-model="batchCreativeStatement"
-            class="batch-statement-select"
-            popper-class="statement-select-dropdown"
-            size="small"
-            placeholder="选择声明"
-          >
-            <el-option
-              v-for="opt in batchStatementOptions"
-              :key="opt.value"
-              :label="opt.label"
-              :value="opt.value"
-              @click.native="onBatchStatementOptionClick(opt.value)"
-            />
-          </el-select>
-          <el-button
-            type="text"
-            size="small"
-            :disabled="checkedPlatformNodes.length === 0"
-            @click="applyBatchCreativeStatement"
-          >
-            应用到已勾选
-          </el-button>
-        </span>
       </div>
 
       <el-tree
@@ -209,29 +158,6 @@
                 >
                 <span v-else @click="reLogin(data)">❌重新登录</span>
               </span>
-            </div>
-            <div
-              v-if="
-                platformSupportsCreativeStatement(data.pt) &&
-                isPlatformNodeChecked(data.id)
-              "
-              class="platform-statement-row"
-            >
-              <el-select
-                :value="getPlatformStatement(data.id)"
-                size="mini"
-                class="platform-statement-select"
-                popper-class="statement-select-dropdown"
-                :title="getPlatformStatementDisplay(data)"
-                @input="setPlatformStatement(data.id, $event)"
-              >
-                <el-option
-                  v-for="opt in getStatementOptionsForNode(data)"
-                  :key="opt.value"
-                  :label="getStatementOptionPlatformLabel(opt, data.pt)"
-                  :value="opt.value"
-                />
-              </el-select>
             </div>
           </template>
         </span>
@@ -2216,6 +2142,13 @@ export default {
 </script>
 
 <style scoped>
+.step-tip {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--ink-3);
+}
+
 .show-hint {
   font-size: 12px;
   line-height: 1.7;

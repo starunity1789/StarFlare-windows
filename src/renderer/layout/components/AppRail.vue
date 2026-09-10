@@ -48,7 +48,7 @@
 
     <div class="rail-foot">
       <div>{{ chromeLabel }}</div>
-      <div>串行 · 同平台间隔 · 熔断开</div>
+      <div>手动发布</div>
     </div>
   </nav>
 </template>
@@ -67,12 +67,10 @@ export default {
       chromeLabel: "Chrome 未配置",
       dailyNav: [
         { path: "/publish", title: "发布台", icon: "✎" },
-        { path: "/queue", title: "发布队列", icon: "≡" },
         { path: "/history", title: "发布历史", icon: "◷" },
       ],
       configNav: [
         { path: "/accounts", title: "账号中心", icon: "◉" },
-        { path: "/risk", title: "风控设置", icon: "⛨" },
       ],
     };
   },

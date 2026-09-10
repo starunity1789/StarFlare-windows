@@ -50,7 +50,16 @@
       <section class="lp-col lp-col-pt">
         <header class="lp-col-head">
           <span class="lp-col-title">平台</span>
-          <span class="lp-col-sub">{{ doneCount }} / {{ rows.length }} 已完成</span>
+          <span class="lp-col-actions">
+            <span class="lp-col-sub">{{ doneCount }} / {{ rows.length }} 已完成</span>
+            <el-button
+              size="mini"
+              :loading="openingAll"
+              :disabled="!rows.length"
+              @click="openAll"
+              >全部打开</el-button
+            >
+          </span>
         </header>
 
         <div v-for="row in rows" :key="row.id" class="lp-row" :class="{ done: row.done }">
@@ -129,6 +138,7 @@ export default {
     return {
       visible: false,
       saving: false,
+      openingAll: false,
       filePath: "",
       text: { title: "", shortTitle: "", description: "", tags: [] },
       meta: {},
@@ -199,11 +209,12 @@ export default {
       // 直接定位到文件本身，省得再在文件夹里找
       shell.showItemInFolder(this.filePath);
     },
-    async open(row) {
+    /** @param {boolean} [silent] 批量打开时不逐条弹提示 */
+    async open(row, silent = false) {
       const cfg = ptConfig[row.pt];
       if (!cfg || !cfg.upload) {
         this.$message.error(`没有${row.pt}的发布页地址`);
-        return;
+        return false;
       }
       row.opening = true;
       try {
@@ -213,14 +224,52 @@ export default {
           url: cfg.upload,
         });
         if (!res || !res.ok) {
-          this.$message.error(`打开失败：${(res && res.message) || "未知原因"}`);
-          return;
+          this.$message.error(
+            `${row.pt} 打开失败：${(res && res.message) || "未知原因"}`
+          );
+          return false;
         }
         row.opened = true;
-        this.$message.success(`已用「${row.phone}」的浏览器打开${row.pt}发布页`);
+        if (!silent) {
+          this.$message.success(
+            `已用「${row.phone}」的浏览器打开${row.pt}发布页`
+          );
+        }
+        return true;
       } finally {
         row.opening = false;
       }
+    },
+    /**
+     * 一次性把所有平台的发布页都拉起来。
+     *
+     * 每个平台是一个独立 profile 的 Chrome 实例，冷启动加上重型后台页面，
+     * 单个要好几秒。逐个点就是串行地等 4 次；一次性拉起来，等待就叠在一起，
+     * 处理第一个平台时后面几个已经在后台加载完了。
+     * 逐个启动之间留一点间隔，避免同时冷启动多个 Chrome 把机器卡住。
+     */
+    async openAll() {
+      const pending = this.rows.filter((r) => !r.done);
+      if (!pending.length) {
+        this.$message.info("没有待发布的平台");
+        return;
+      }
+      this.openingAll = true;
+      let ok = 0;
+      try {
+        for (let i = 0; i < pending.length; i += 1) {
+          // eslint-disable-next-line no-await-in-loop
+          const done = await this.open(pending[i], true);
+          if (done) ok += 1;
+          if (i < pending.length - 1) {
+            // eslint-disable-next-line no-await-in-loop
+            await new Promise((r) => setTimeout(r, 1200));
+          }
+        }
+      } finally {
+        this.openingAll = false;
+      }
+      if (ok) this.$message.success(`已打开 ${ok} 个平台的发布页`);
     },
     toggleDone(row) {
       row.done = !row.done;
@@ -365,6 +414,11 @@ export default {
 .lp-col-sub {
   font-size: 11.5px;
   color: var(--ink-3);
+}
+.lp-col-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .lp-field {

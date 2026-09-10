@@ -7,20 +7,18 @@
         <app-main />
       </div>
     </div>
-    <PublishHud />
   </div>
 </template>
 
 <script>
 import AppMain from "./components/AppMain";
 import AppRail from "./components/AppRail";
-import PublishHud from "@/components/PublishHud.vue";
 import { useWorkspaceStore } from "@/store/workspace";
 import { useAccountsStore } from "@/store/accounts";
 
 export default {
   name: "AppLayout",
-  components: { AppMain, AppRail, PublishHud },
+  components: { AppMain, AppRail },
   computed: {
     /** 顶部那道色条取当前工作区的身份色，用来防止发错号 */
     activeColor() {

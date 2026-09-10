@@ -23,18 +23,6 @@ export const constantRouterMap = [
     ],
   },
   {
-    path: "/queue",
-    component: Layout,
-    children: [
-      {
-        path: "",
-        name: "发布队列",
-        component: () => import("@/views/queue/index"),
-        meta: { title: "发布队列" },
-      },
-    ],
-  },
-  {
     path: "/history",
     component: Layout,
     children: [
@@ -55,18 +43,6 @@ export const constantRouterMap = [
         name: "账号中心",
         component: () => import("@/views/accounts/index"),
         meta: { title: "账号中心" },
-      },
-    ],
-  },
-  {
-    path: "/risk",
-    component: Layout,
-    children: [
-      {
-        path: "",
-        name: "风控设置",
-        component: () => import("@/views/risk/index"),
-        meta: { title: "风控设置" },
       },
     ],
   },
