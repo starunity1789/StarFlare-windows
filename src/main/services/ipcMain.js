@@ -355,6 +355,57 @@ export default {
     });
     // 内置数据服务的访问令牌，渲染进程首次请求前取一次
     ipcMain.handle("app:apiToken", () => getApiToken());
+
+    /**
+     * 发射台：用「工作区 × 平台」对应的 Chrome profile 打开该平台的发布页。
+     *
+     * 手动发布流程的核心一步。这里只负责把浏览器开到正确的身份上，不做任何
+     * 页面操作——正是页面操作（选择器、时序、状态判定）带来了绝大多数故障。
+     * profile 必须对，否则会用错账号发布。
+     */
+    ipcMain.handle("launchpad:open", async (_event, args = {}) => {
+      const wsId = String(args.wsId || "").trim();
+      const pt = String(args.pt || "").trim();
+      const url = String(args.url || "").trim();
+      if (!wsId || !pt) return { ok: false, message: "缺少工作区或平台" };
+      if (!/^https:\/\//i.test(url)) return { ok: false, message: "发布页地址无效" };
+      try {
+        const { getConfiguredChromePath } = await import("./chromeConfig.js");
+        const chromePath = getConfiguredChromePath();
+        if (!chromePath || !fs.existsSync(chromePath)) {
+          return { ok: false, message: "未找到 Chrome，请在账号中心配置路径" };
+        }
+        const { chromeProfileDirName } = await import(
+          "../../shared/workspace.js"
+        );
+        const profileDir = path.join(
+          electronApp.getPath("userData"),
+          ...chromeProfileDirName(wsId, pt).split("/")
+        );
+        // 上一次若非正常退出，Chrome 会挂出「未正确关闭」的恢复气泡，
+        // 甚至停在骨架屏。开之前先把退出状态修好。
+        try {
+          const { markProfileCleanExit } = await import("./chromeProfile.js");
+          markProfileCleanExit(profileDir);
+        } catch (_) {}
+        const child = spawn(
+          chromePath,
+          [
+            `--user-data-dir=${profileDir}`,
+            "--no-first-run",
+            "--no-default-browser-check",
+            url,
+          ],
+          { detached: true, stdio: "ignore" }
+        );
+        child.unref();
+        console.log(`[launchpad] ${pt} → ${profileDir}`);
+        return { ok: true, profileDir };
+      } catch (e) {
+        console.error("[launchpad] 打开失败:", e);
+        return { ok: false, message: (e && e.message) || String(e) };
+      }
+    });
     ipcMain.handle("IsUseSysTitle", async () => {
       return IsUseSysTitle;
     });

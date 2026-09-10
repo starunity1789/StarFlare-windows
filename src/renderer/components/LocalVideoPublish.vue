@@ -258,6 +258,8 @@
            现在点击"重新登录"会通过 openLoginWindow 调用 IPC 弹独立窗口。 -->
     </el-dialog>
 
+    <LaunchPad ref="launchPad" @finished="onLaunchPadFinished" />
+
     <el-dialog
       :title="attrsDialogTitle"
       :close-on-click-modal="false"
@@ -503,6 +505,7 @@ import { ipcRenderer } from "electron";
 import moment from "moment";
 import dataRequest from "@/utils/dataRequest";
 import ptConfig from "@/utils/configUrl";
+import LaunchPad from "@/components/LaunchPad.vue";
 import openLoginWindow from "@/utils/openLoginWindow";
 import {
   setAccountLoginFlag,
@@ -582,6 +585,7 @@ function sleep(ms) {
 
 export default {
   name: "LocalVideoPublish",
+  components: { LaunchPad },
   data() {
     return {
       ptConfig,
@@ -1295,6 +1299,12 @@ export default {
         this.$message.warning("请至少选择一个平台");
         return;
       }
+      // 手动发布：不再进入自动化，改为进发射台，由用户逐个平台手动上传发布。
+      // 替用户操作页面是绝大多数故障的来源，这里只保留「开对浏览器」和
+      // 「把文案递到手边」这两件自动化真正可靠的事。
+      this.openLaunchPad(platforms);
+      return;
+      // eslint-disable-next-line no-unreachable
       // 先打开第 3 步，再关第 2 步，避免 platform close 误触发 resetState
       this.attrsVisible = true;
       this.platformVisible = false;
@@ -1307,6 +1317,38 @@ export default {
             }
           });
       });
+    },
+    /** 收拢本期文案与勾选账号，交给发射台 */
+    openLaunchPad(platforms) {
+      const payload = {
+        filePath: this.localFilePath,
+        text: {
+          title: (this.form.bt1 || this.form.title || "").trim(),
+          shortTitle: (this.form.shortTitle || "").trim(),
+          description: (this.form.description || "").trim(),
+          tags: [...(this.bqTags || [])],
+        },
+        platforms: platforms.map((p) => ({
+          id: p.id,
+          pt: p.pt,
+          wsId: p.wsId,
+          phone: p.phone,
+        })),
+        meta: {
+          bookName: this.form.title || "",
+          textOtherName: this.republishTextOtherName || "",
+          textType: "local",
+        },
+      };
+      this.platformVisible = false;
+      this.$nextTick(() => {
+        if (this.$refs.launchPad) this.$refs.launchPad.open_(payload);
+      });
+    },
+    onLaunchPadFinished() {
+      this.$message.success("本期已归档");
+      this.resetState();
+      this.$emit("published");
     },
     goBackToPlatform() {
       this.platformVisible = true;
