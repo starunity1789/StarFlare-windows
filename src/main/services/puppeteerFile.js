@@ -617,9 +617,12 @@ async function doUpload(data, transport, queueDone, runtimeTask) {
         payload &&
         payload.status === true &&
         !payload.skipped;
+      // 判定为「发布异常」时 status 仍是 true（回执要带上下文），但这种情况
+      // 绝不能算成功去关掉浏览器——那正是需要人工到平台确认的时候。
+      const reallySucceeded = ok && !payload.publishAbnormal;
       const replied = transport.reply(channel, ...args);
       if (ok) {
-        taskSucceeded = true;
+        taskSucceeded = reallySucceeded;
         finishOnce();
       }
       return replied;

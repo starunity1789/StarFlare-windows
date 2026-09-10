@@ -9,7 +9,32 @@ import {
 export const PUBLISH_NAVIGATE_WAIT_MS = 5000;
 
 export const PUBLISH_ABNORMAL_MESSAGE =
-  "发布异常：点击发布后 5 秒页面地址未变化，可能未真正发布，请到平台确认";
+  "发布异常：点击发布后页面地址未变化、也没出现成功标志，可能未真正发布，请到平台确认";
+
+/** 页面内成功标志的等待上限。哔哩哔哩的成功态要几十秒才渲染出来 */
+export const IN_PAGE_SUCCESS_WAIT_MS = 90 * 1000;
+
+/**
+ * 有些平台发布成功后并不跳转，而是就地把页面换成成功态
+ * （哔哩哔哩就是如此：地址始终停在 /platform/upload/video/frame/，
+ * 页面上出现「稿件投递成功」）。只看地址变化会把这类平台永远误判成异常，
+ * 再叠加熔断，就会因为一次误判掐掉整轮发布。
+ */
+async function waitInPageSuccess(page, markers, timeoutMs) {
+  if (!Array.isArray(markers) || !markers.length) return false;
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const hit = await page
+      .evaluate((ms) => {
+        const text = document.body ? document.body.innerText || "" : "";
+        return ms.some((m) => text.includes(m));
+      }, markers)
+      .catch(() => false);
+    if (hit) return true;
+    await delay(page, 1500);
+  }
+  return false;
+}
 
 /** 安全读取当前页面地址，页面已销毁时返回空串 */
 export function readPageUrl(page) {
@@ -67,6 +92,8 @@ export async function replyPublishOutcome({
   extraPayload = {},
   closeWindowData,
   waitMs = PUBLISH_NAVIGATE_WAIT_MS,
+  successMarkers = [],
+  successWaitMs = IN_PAGE_SUCCESS_WAIT_MS,
 }) {
   await delay(page, waitMs);
 
@@ -112,7 +139,17 @@ export async function replyPublishOutcome({
 
   // 读不到地址（窗口已关/页面销毁）时不做异常判定，避免误报
   const urlUnchanged = !!urlBefore && !!urlAfter && !changed(urlAfter);
-  const abnormal = !isDraftMode && urlUnchanged;
+
+  // 地址没变时再看页面内有没有成功标志，别急着宣布异常
+  let inPageSuccess = false;
+  if (!isDraftMode && urlUnchanged && successMarkers.length) {
+    inPageSuccess = await waitInPageSuccess(page, successMarkers, successWaitMs);
+    if (inPageSuccess) {
+      console.log(`[publish] ${data.pt} 页面内出现成功标志，判定为发布成功`);
+    }
+  }
+
+  const abnormal = !isDraftMode && urlUnchanged && !inPageSuccess;
 
   const payload = {
     ...data,

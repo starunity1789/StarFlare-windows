@@ -399,6 +399,8 @@ export default async function (page, data, window, event) {
       urlBefore,
       isDraftMode,
       successMessage: isDraftMode ? "保存草稿成功" : "上传成功",
+      // 哔哩哔哩投稿成功不跳转，地址始终停在投稿页，只在页面上显示成功态
+      successMarkers: ["稿件投递成功", "再投一个", "投递成功"],
     });
   } catch (e) {
     event.reply("puppeteerFile-done", {
