@@ -80,6 +80,7 @@
 import { useWorkspaceStore } from "@/store/workspace";
 import { ipcRenderer } from "electron";
 import { shouldRunDailyUpdateCheck } from "./updateCheckPolicy";
+import { UPDATE_LATEST_URL } from "../../../shared/updateSource";
 export default {
   computed: {
     /** 当前工作区，用于标题栏上那个色点 —— 防止发错号 */
@@ -141,7 +142,11 @@ export default {
 
   methods: {
     fetchReleaseNotes() {
-      fetch("https://gitee.com/api/v5/repos/gzlingyi_0/pubtw/releases/latest")
+      // 这里原来拉的是上游 MatrixMedia 的更新说明，等于把别人的变更记录
+      // 显示给闪星者的用户看
+      fetch(UPDATE_LATEST_URL, {
+        headers: { Accept: "application/vnd.github+json" },
+      })
         .then((res) => res.json())
         .then((res) => {
           this.releaseNoteTitle = res.name || res.tag_name || "";
@@ -206,12 +211,19 @@ export default {
       this.filePath = age.filePath;
       this.progressStaus = "success";
       this.dialogVisible = false;
-      this.$alert("更新下载完成！", "提示", {
+      // 这里原来用 $alert：它的 callback 在**任何方式关闭时**都会触发 ——
+      // 按 ESC、点右上角 X，都会把安装程序跑起来。$confirm 只在点「安装」时 resolve。
+      this.$confirm("更新已下载完成，现在安装吗？安装会先关闭闪星者。", "提示", {
         confirmButtonText: "安装",
-        callback: () => {
+        cancelButtonText: "稍后",
+        type: "info",
+      })
+        .then(() => {
           ipcRenderer.invoke("launch-installer", this.filePath);
-        },
-      });
+        })
+        .catch(() => {
+          /* 取消 / ESC / 关闭 —— 什么都不做，安装包留在本地 */
+        });
     },
     Mini() {
       ipcRenderer.invoke("windows-mini");

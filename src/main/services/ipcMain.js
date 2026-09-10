@@ -30,17 +30,23 @@ import fs from "fs";
 import path from "path";
 import xlsx from "xlsx";
 import { getApiToken } from "../server/apiToken";
-// 获取托管在 Gitee 的 pubtw 仓库 Release 信息。
-// 公开仓库可匿名调用 API，无需 access_token，避免把可写 token 打进开源客户端。
-function requestGiteeJson(path, fallback) {
+import {
+  UPDATE_API_HOST,
+  UPDATE_USER_AGENT,
+  UPDATE_LATEST_PATH,
+  UPDATE_LIST_PATH,
+} from "../../shared/updateSource";
+// 获取自己仓库的 Release 信息。公开仓库可匿名调用，无需 token，
+// 免得把可写凭据打进客户端。
+function requestReleaseJson(path, fallback) {
   return new Promise((resolve) => {
     const options = {
-      hostname: "gitee.com",
+      hostname: UPDATE_API_HOST,
       path,
       method: "GET",
       headers: {
-        "Content-Type": "application/json",
-        "User-Agent": "matrix-video",
+        Accept: "application/vnd.github+json",
+        "User-Agent": UPDATE_USER_AGENT,
       },
     };
 
@@ -53,14 +59,16 @@ function requestGiteeJson(path, fallback) {
 
       res.on("end", () => {
         if (res.statusCode !== 200) {
-          console.warn(`Gitee API ${path} 返回 ${res.statusCode}，跳过解析`);
+          // 仓库还没有任何 Release 时是 404 —— 当作「没有新版」，
+          // 这是安全的失败方向
+          console.warn(`更新接口 ${path} 返回 ${res.statusCode}，跳过解析`);
           resolve(fallback);
           return;
         }
         try {
           resolve(JSON.parse(data));
         } catch (error) {
-          console.warn("Gitee 响应非 JSON，跳过:", data.slice(0, 80));
+          console.warn("更新接口响应非 JSON，跳过:", data.slice(0, 80));
           resolve(fallback);
         }
       });
@@ -75,7 +83,7 @@ function requestGiteeJson(path, fallback) {
   });
 }
 
-// Cache Gitee release result for 1 hour to avoid rate-limit (403) on repeated calls
+// Release 结果缓存 1 小时：GitHub 匿名调用每小时 60 次，别浪费在重复检查上
 let _releaseCache = null;
 let _releaseCacheAt = 0;
 const RELEASE_CACHE_TTL_MS = 60 * 60 * 1000;
@@ -87,20 +95,14 @@ async function getLatestRelease() {
   ) {
     return _releaseCache;
   }
-  const latest = await requestGiteeJson(
-    "/api/v5/repos/gzlingyi_0/pubtw/releases/latest",
-    null
-  );
+  const latest = await requestReleaseJson(UPDATE_LATEST_PATH, null);
   if (latest && latest.id) {
     _releaseCache = latest;
     _releaseCacheAt = Date.now();
     return latest;
   }
 
-  const list = await requestGiteeJson(
-    "/api/v5/repos/gzlingyi_0/pubtw/releases?page=1&per_page=20&direction=desc",
-    []
-  );
+  const list = await requestReleaseJson(UPDATE_LIST_PATH, []);
   const result = Array.isArray(list) && list.length > 0 ? list[0] : null;
   if (result) {
     _releaseCache = result;

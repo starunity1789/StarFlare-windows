@@ -1,5 +1,16 @@
 # Changelog
 
+> **这份文件停止维护于 0.5.4，且记的是上游 MatrixMedia 的变更。**
+>
+> 闪星者从上游 fork 之后没有继续往下写，中间跳过了 0.6 到 0.12 的全部改动 ——
+> 包括从「全自动发布」转向「手动发布」这次改造。保留它只是因为它是上游那段
+> 历史的记录，**不要拿它当闪星者的变更记录看**。
+>
+> 闪星者的变更看两处：
+>
+> - `git log`（提交信息按「更新声明」风格写，见 `CLAUDE.md`）
+> - `HANDOFF.md`（当前形态、代码地图、踩过的坑、已否决的方案）
+
 All notable changes to MatrixMedia are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
