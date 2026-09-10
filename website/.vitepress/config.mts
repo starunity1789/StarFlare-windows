@@ -1,14 +1,18 @@
 import { defineConfig } from "vitepress";
 
-const siteUrl = "https://hanliang97.github.io/MatrixMedia/";
-const siteTitle = "矩媒 MatrixMedia — 自媒体矩阵批量发布工具";
+const repoUrl = "https://github.com/starunity1789-bot/StarFlare";
+const siteUrl = "https://starunity1789-bot.github.io/StarFlare/";
+const siteTitle = "闪星者 StarFlare — 不做自动化的多平台视频发布工具";
 const siteDescription =
-  "矩媒 MatrixMedia：开源自媒体矩阵工具。支持抖音、快手、小红书、视频号、B站、百家号、头条、番茄视频等多平台批量发布，提供 GUI、CLI、HTTP API 与 MCP，便于脚本与 AI 智能体编排。";
+  "闪星者 StarFlare：开源多平台视频发布工具。不模拟点击、不伪装浏览器、不注入脚本 —— 只把浏览器开到正确的账号身份上、把文案摊在手边，上传和发布由人完成。支持抖音、快手、哔哩哔哩、微信视频号、小红书，每个账号独立 Chrome 身份，全程本地运行。";
 
 export default defineConfig({
-  base: "/MatrixMedia/",
+  // base 必须和仓库名一致，否则所有 CSS/JS 都会 404。
+  // 这里曾经是上游的 "/MatrixMedia/"，而站点部署在 /StarFlare/ 下，
+  // 结果整个页面裸奔了很久。
+  base: "/StarFlare/",
   lang: "zh-CN",
-  title: "矩媒 MatrixMedia",
+  title: "闪星者 StarFlare",
   description: siteDescription,
   cleanUrls: true,
   lastUpdated: true,
@@ -24,25 +28,11 @@ export default defineConfig({
   },
 
   head: [
-    ["link", { rel: "icon", href: "/MatrixMedia/favicon.ico" }],
-    [
-      "meta",
-      {
-        name: "google-site-verification",
-        content: "Ji_T0CJx2Uv14x-nF78rWJQVVtbsrDho0H1j0u24kAo",
-      },
-    ],
-    [
-      "meta",
-      {
-        name: "msvalidate.01",
-        content: "E09E49AE2F08294BF4ECDACECB14D364",
-      },
-    ],
+    ["link", { rel: "icon", href: "/StarFlare/favicon.ico" }],
     ["meta", { name: "robots", content: "index,follow" }],
-    ["meta", { name: "theme-color", content: "#0f766e" }],
+    ["meta", { name: "theme-color", content: "#e0a63c" }],
     ["meta", { property: "og:type", content: "website" }],
-    ["meta", { property: "og:site_name", content: "矩媒 MatrixMedia" }],
+    ["meta", { property: "og:site_name", content: "闪星者 StarFlare" }],
     ["meta", { property: "og:title", content: siteTitle }],
     ["meta", { property: "og:description", content: siteDescription }],
     ["meta", { property: "og:url", content: siteUrl }],
@@ -61,7 +51,7 @@ export default defineConfig({
 
   themeConfig: {
     logo: "/logo.png",
-    siteTitle: "矩媒 MatrixMedia",
+    siteTitle: "闪星者 StarFlare",
     outline: { label: "本页目录" },
     lastUpdated: { text: "最后更新" },
     docFooter: { prev: "上一页", next: "下一页" },
@@ -71,34 +61,8 @@ export default defineConfig({
 
     nav: [
       { text: "首页", link: "/" },
-      { text: "指南", link: "/guide/getting-started" },
-      { text: "社区", link: "/community" },
-      {
-        text: "参考",
-        items: [
-          { text: "CLI", link: "/reference/cli" },
-          { text: "HTTP API", link: "/reference/http-api" },
-          { text: "MCP", link: "/reference/mcp" },
-          { text: "遥测", link: "/reference/telemetry" },
-        ],
-      },
-      {
-        text: "下载",
-        items: [
-          {
-            text: "GitHub Releases",
-            link: "https://github.com/hanliang97/MatrixMedia/releases",
-          },
-          {
-            text: "Gitee Releases",
-            link: "https://gitee.com/gzlingyi_0/pubtw/releases/",
-          },
-        ],
-      },
-      {
-        text: "GitHub",
-        link: "https://github.com/hanliang97/MatrixMedia",
-      },
+      { text: "快速开始", link: "/guide/getting-started" },
+      { text: "GitHub", link: repoUrl },
     ],
 
     sidebar: {
@@ -108,27 +72,13 @@ export default defineConfig({
           items: [{ text: "快速开始", link: "/guide/getting-started" }],
         },
       ],
-      "/reference/": [
-        {
-          text: "参考",
-          items: [
-            { text: "CLI", link: "/reference/cli" },
-            { text: "HTTP API", link: "/reference/http-api" },
-            { text: "MCP", link: "/reference/mcp" },
-            { text: "遥测", link: "/reference/telemetry" },
-          ],
-        },
-      ],
     },
 
-    socialLinks: [
-      { icon: "github", link: "https://github.com/hanliang97/MatrixMedia" },
-    ],
+    socialLinks: [{ icon: "github", link: repoUrl }],
 
     footer: {
-      message: "开源自媒体矩阵批量发布工具 · GPL-2.0",
-      copyright:
-        'Copyright © MatrixMedia · <a href="https://github.com/hanliang97/MatrixMedia">GitHub</a>',
+      message: `手动发布，不做自动化 · GPL-2.0 · 基于 <a href="https://github.com/hanliang97/MatrixMedia">MatrixMedia</a> 改造`,
+      copyright: `Copyright © 闪星者 StarFlare · <a href="${repoUrl}">GitHub</a>`,
     },
 
     search: {
@@ -167,7 +117,7 @@ export default defineConfig({
         "meta",
         {
           property: "og:title",
-          content: `${pageData.title} | 矩媒 MatrixMedia`,
+          content: `${pageData.title} | 闪星者 StarFlare`,
         },
       ]);
     }
@@ -178,9 +128,9 @@ export default defineConfig({
     const jsonLd = {
       "@context": "https://schema.org",
       "@type": "SoftwareApplication",
-      name: "矩媒 MatrixMedia",
+      name: "闪星者 StarFlare",
       applicationCategory: "BusinessApplication",
-      operatingSystem: "Windows, macOS, Linux",
+      operatingSystem: "Windows",
       offers: {
         "@type": "Offer",
         price: "0",
@@ -188,9 +138,9 @@ export default defineConfig({
       },
       description: siteDescription,
       url: siteUrl,
-      downloadUrl: "https://github.com/hanliang97/MatrixMedia/releases",
+      downloadUrl: `${repoUrl}/releases`,
       license: "https://www.gnu.org/licenses/old-licenses/gpl-2.0.html",
-      codeRepository: "https://github.com/hanliang97/MatrixMedia",
+      codeRepository: repoUrl,
     };
     return [
       ["script", { type: "application/ld+json" }, JSON.stringify(jsonLd)],

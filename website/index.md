@@ -1,68 +1,90 @@
 ---
 layout: home
-title: 矩媒 MatrixMedia
-titleTemplate: 自媒体矩阵批量发布工具
-description: 开源自媒体矩阵工具。多平台批量发布，支持 GUI、CLI、HTTP API 与 MCP，便于脚本与 AI 智能体编排。
+title: 闪星者 StarFlare
+titleTemplate: 不做自动化的多平台视频发布工具
+description: 开源多平台视频发布工具。不模拟点击、不伪装浏览器、不注入脚本——只把浏览器开到正确的账号身份上、把文案摊在手边，上传和发布由人完成。
 
 hero:
-  name: 矩媒 MatrixMedia
-  text: 自媒体 · 矩阵 · 批量
-  tagline: 多平台视频矩阵发布与批量分发工具（Electron + CLI）。一次准备内容，批量分发到抖音、快手、小红书、视频号、B站等账号矩阵；并提供 CLI、HTTP API 与 MCP，方便脚本与 AI 编排。
+  name: 闪星者 StarFlare
+  text: 不替你按下发布键
+  tagline: 把一期视频 + 一套文案发到抖音、快手、哔哩哔哩、微信视频号、小红书。不模拟点击，不伪装浏览器，不注入脚本——因为它本来就不是机器人，真正在操作的是你。
   image:
     src: /logo.png
-    alt: 矩媒 MatrixMedia
+    alt: 闪星者 StarFlare
   actions:
     - theme: brand
       text: 快速开始
       link: /guide/getting-started
     - theme: alt
-      text: GitHub 下载
-      link: https://github.com/hanliang97/MatrixMedia/releases
-    - theme: alt
       text: 查看仓库
-      link: https://github.com/hanliang97/MatrixMedia
+      link: https://github.com/starunity1789-bot/StarFlare
 
 features:
-  - title: GUI 矩阵发布
-    details: 图形界面管理多账号，批量上传本地视频，适合日常矩阵运营。
-  - title: CLI 自动化
-    details: 登录（抖音 / 视频号）、发布、账号状态与发布历史查询，便于脚本与无人值守。
-  - title: HTTP API
-    details: GUI 运行时本机 30088 端口触发发布，供其它程序与工作流调用。
-  - title: MCP / AI 编排
-    details: 通过 MCP Server 或外部命令对接 OpenClaw、Cursor、Dify、n8n 等智能体框架。
+  - title: 账号身份不会串
+    details: 每个「工作区 × 平台」一个独立的真实 Chrome profile，登录态与缓存完全隔离。登录和发布用的是同一个浏览器，不存在两套登录态对不上的问题。
+  - title: 文案摊在手边
+    details: 标题、短标题、标签、简介左栏一次列全，框选复制即可。一期内容用 post.yaml 描述，公共层写一遍，各平台只写要不一样的部分。
+  - title: 没有可被识别的痕迹
+    details: 启动的是一个干净的真实 Chrome，只传三个再普通不过的参数，不注入脚本、不连调试端口、不伪造 User-Agent。
+  - title: 全程本地
+    details: 素材、文案、登录态、发布记录全部留在本机。不上传任何数据，不做任何遥测。
 ---
+
+## 它做什么，不做什么
+
+只做两件事：
+
+1. **把浏览器开到正确的账号身份上**
+2. **把这一期的文案摊在手边**
+
+上传视频、填表、点发布，**由你自己在浏览器里完成**。
+
+## 为什么不做自动化
+
+本项目 fork 自 [MatrixMedia](https://github.com/hanliang97/MatrixMedia)，上游是一套完整的
+puppeteer 自动化方案：自动填表、自动上传、自动点发布。**这条路我们走过，然后主动放弃了。**
+
+不是没做出来，是做出来之后维护不住，而且不安全。
+
+**维护成本。** 平台页面随时改版，每改一次就要重修一次。页面状态还会误判——投稿明明成功了，
+因为页面不跳转被判成「发布异常」，再叠加熔断，一次误判掐停整批。时序也会打架：
+你以为卡死了手动去点投稿，正好把脚本操作到一半的表单换掉。
+
+**安全成本。** 自动化要工作，就得对抗平台的检测；对抗检测，就要伪装。
+
+而**伪装比裸自动化更容易被抓**。正常 Chrome 的 `navigator.webdriver` 本来就是 `false`；
+你用 `Object.defineProperty` 造一个假的出来，对方一测这个 getter 的 `toString()` 就露馅——
+真的是 `[native code]`，假的不是。等于举手说「我在藏东西」。
+
+放弃自动化之后，**没有什么需要伪装了**。
+
+## 安全边界
+
+说清楚，不吹。手动流程**消除的**是「自动化被识别」这一整类特征：
+
+| | |
+| --- | --- |
+| ✅ | 没有脚本操作页面，没有可被检测的自动化痕迹 |
+| ✅ | 没有伪装 UA、没有指纹欺骗，浏览器如实报告自己是什么 |
+| ✅ | 每个账号独立 Chrome profile，登录态与缓存完全隔离 |
+| ✅ | 全程本地运行，不上传任何数据，不做任何遥测 |
+
+下面这三条**不受影响**，取决于使用习惯，任何软件都解决不了：
+
+| | |
+| --- | --- |
+| ⚠️ | 同一个 IP 下登录多个账号 |
+| ⚠️ | 同一平台多账号的发布节奏过于规律 |
+| ⚠️ | 跨账号发布高度重复的内容 |
+
+**用得安不安全，最终取决于你怎么用。** 这个工具能保证的是：它自己不会成为你被标记的原因。
 
 ## 支持平台
 
-抖音 · 快手 · 百家号 · 哔哩哔哩 · 头条号 · 视频号 · 小红书 · 番茄视频
-
-## 文档与教程
-
-| 入口                                                       | 说明                        |
-| ---------------------------------------------------------- | --------------------------- |
-| [快速开始](/guide/getting-started)                         | 下载安装与上手路径          |
-| [CLI](/reference/cli)                                      | 命令行登录、发布与查询      |
-| [HTTP API](/reference/http-api)                            | 本机 HTTP 发布接口          |
-| [MCP](/reference/mcp)                                      | Model Context Protocol 接入 |
-| [社区 · 打开统计](/community)                              | 匿名打开次数看板（Gist）    |
-| [教程视频](https://www.bilibili.com/video/BV1fiX5BzEb7)    | B 站演示                    |
-| [Gitee 下载](https://gitee.com/gzlingyi_0/pubtw/releases/) | 国内 Releases               |
+抖音 · 快手 · 哔哩哔哩 · 微信视频号 · 小红书
 
 ## 开源说明
 
-本项目以 **GPL-2.0** 开源。欢迎在 [GitHub](https://github.com/hanliang97/MatrixMedia) Star、提 Issue 与 PR。
-
-国内使用文档也可参考 [Gitee Wiki](https://gitee.com/gzlingyi_0/pubtw/wikis/pages?sort_id=14772656&doc_id=7335804)。
-
-## Star History
-
-<a href="https://github.com/hanliang97/MatrixMedia/stargazers">
-  <img alt="GitHub stars" src="https://img.shields.io/github/stars/hanliang97/MatrixMedia?style=for-the-badge&logo=github" />
-</a>
-
-查看增长曲线：[Star History · MatrixMedia](https://www.star-history.com/#hanliang97/MatrixMedia&Date&legend=top-left)
-
-<!-- redeploy trigger: 2026-08-06T12:11:55Z -->
-<!-- clean redeploy: 2026-08-06T12:52:59Z -->
-<!-- retrigger: 2026-08-06T13:37:10Z -->
+以 **GPL-2.0** 开源，基于 [MatrixMedia](https://github.com/hanliang97/MatrixMedia)
+（作者 [@hanliang97](https://github.com/hanliang97)）改造。
+欢迎在 [GitHub](https://github.com/starunity1789-bot/StarFlare) 提 Issue 与 PR。

@@ -1,126 +1,103 @@
----
-title: 快速开始
-description: 下载安装矩媒 MatrixMedia，并了解 GUI、CLI、HTTP API 与 MCP 的上手路径。
----
-
 # 快速开始
 
-## 下载
+闪星者是一个 Windows 桌面工具。它把浏览器开到正确的账号身份上、把文案摊在手边，
+**上传和发布由你自己完成**。
 
-| 渠道                   | 地址                                                                                             |
-| ---------------------- | ------------------------------------------------------------------------------------------------ |
-| GitHub Releases        | [github.com/hanliang97/MatrixMedia/releases](https://github.com/hanliang97/MatrixMedia/releases) |
-| Gitee Releases（国内） | [gitee.com/gzlingyi_0/pubtw/releases](https://gitee.com/gzlingyi_0/pubtw/releases/)              |
+## 安装
 
-支持 **Windows**、**macOS**、**Linux**（x64 / arm64）。Linux 提供多种安装包，见下文。
+到 [GitHub Releases](https://github.com/starunity1789-bot/StarFlare/releases)
+下载 `StarFlare-<版本>-win-x64.exe` 安装。
 
-## Windows
+安装后标题栏会显示版本号（如 `v0.12.8`）——升级之后核对一下这个数字，
+确认装的是新版本。
 
-下载 `MatrixMedia-<version>-win-x64.exe`，双击安装即可。
+::: tip 需要本机已装 Chrome
+闪星者不内置浏览器，它启动的是你机器上真实的 Google Chrome。
+首次运行如果提示找不到，在账号中心配置一下 Chrome 路径。
+:::
 
-## macOS
+## 第一步：建工作区，登录账号
 
-Intel 下载 `MatrixMedia-<version>-mac-x64.dmg`，Apple Silicon 下载 `MatrixMedia-<version>-mac-arm64.dmg`，拖入「应用程序」。首次打开若提示无法验证，在「系统设置 → 隐私与安全性」点击「仍要打开」。
+打开 **账号中心**：
 
-## Linux
+1. **新建工作区**（最多 4 个）。一个工作区代表一套账号身份，
+   比如你运营的一个品牌或一个人设
+2. **添加账号**，选平台
+3. 点 **「打开浏览器登录」**，在弹出的 Chrome 里扫码登录
 
-Linux 提供四种安装包，按发行版选择：
+每个「工作区 × 平台」对应一个独立的 Chrome profile（列表里的「浏览器身份」列能看到，
+形如 `profiles/ws8-xhs`）。**登录态与缓存完全隔离，不同工作区的账号不会互相串。**
 
-| 包格式                                 | 适用发行版                     | 安装命令                                                            |
-| -------------------------------------- | ------------------------------ | ------------------------------------------------------------------- |
-| `MatrixMedia-<ver>-linux-x64.AppImage` | 通用（免安装）                 | `chmod +x *.AppImage && ./MatrixMedia-*.AppImage`                   |
-| `MatrixMedia-<ver>-linux-x64.deb`      | Debian / Ubuntu                | `sudo dpkg -i MatrixMedia-*.deb`                                    |
-| `MatrixMedia-<ver>-linux-x64.rpm`      | Fedora / RHEL / openSUSE       | `sudo rpm -i MatrixMedia-*.rpm`                                     |
-| `MatrixMedia-<ver>-linux-x64.tar.gz`   | 便携版（任意发行版，CLI 友好） | `tar -xzf MatrixMedia-*.tar.gz -C ~/mm && cd ~/mm && ./matrixmedia` |
+::: info 登录状态看浏览器，不看软件
+账号中心不显示「已登录 / 已掉线」。真实 Chrome 的 Cookie 存在系统加密的数据库里，
+应用读不到——与其显示一个可能说谎的指示灯，不如不显示。
+登没登录，以点开浏览器看到的为准。
+:::
 
-> arm64 设备（如树莓派、ARM 服务器）请下载文件名含 `arm64` 的对应包。
+## 第二步：准备一期内容
 
-### 依赖
+**发布台 → 素材库**：
 
-deb / rpm 安装会自动拉取依赖。若用 AppImage 或 tar.gz 遇到无法启动，通常缺少 Electron 运行库，按发行版补齐：
+1. 点 **「新建一期」**。新建 = 完整复制上一期，一个字段都不清空，
+   改哪里算哪里
+2. 点 **「编辑文案」** 填标题、简介、标签。留空的平台字段自动继承公共文案，
+   只写要不一样的部分
+3. 点 **「选视频」** 选本地视频文件
 
-```bash
-# Debian / Ubuntu
-sudo apt install libgtk-3-0 libnotify4 libnss3 libxss1 libxtst6 xdg-utils \
-  libatspi2.0-0 libdrm2 libgbm1
+素材在磁盘上是这样组织的：
 
-# Fedora / RHEL
-sudo dnf install gtk3 libnotify nss libXScrnSaver libXtst xdg-utils \
-  at-spi2-atk libdrm mesa-libgbm
+```
+<素材根目录>/<工作区名>/2026-09-10 标题/
+  ├── video.mp4
+  ├── cover.jpg
+  └── post.yaml
 ```
 
-### Linux 走 CLI
+`post.yaml` 是文案的唯一真源，也可以直接用编辑器改。素材根目录可以自己指定，
+放进网盘同步也没问题。
 
-很多 Linux 用户无图形环境，只想用 CLI。便携包解压后直接调用：
+## 第三步：发布
 
-```bash
-tar -xzf MatrixMedia-<version>-linux-x64.tar.gz -C ~/matrixmedia
-cd ~/matrixmedia
+1. 在素材库那一行点 **「发布」**
+2. 确认文案 → 勾选这期要发的平台
+3. 进入 **发射台**
 
-# 查看帮助
-./matrixmedia cli --help
+发射台弹出时，各平台的发布页**已经在后台加载了**。左栏是文案，
+框选 Ctrl+C 或点「复制」；右栏每个平台一个「打开发布页」。
 
-# 抖音登录（终端二维码）
-./matrixmedia cli login -p dy --phone 13800138000
+在弹出的 Chrome 里手动上传视频、粘贴文案、点发布。回来点一下「已发布」。
+全部完成后点「完成并记录」，写入本地发布记录。
 
-# 发布
-./matrixmedia cli publish --help
+::: tip 发完先别关浏览器窗口
+平台后台页本身很重（实测首字节 0.5–2.5 秒，之后还有几 MB JS 要下载执行）。
+Chrome 进程活着的时候，连接和已编译的脚本都是热的，再打开是秒开；
+关掉就得从头再来一遍。
+:::
 
-# 账号状态 / 历史
-./matrixmedia cli accounts --json
-./matrixmedia cli history --json
-```
+### 视频路径小技巧
 
-为方便使用，可加入 `PATH`：
+发射台顶部有视频文件的完整路径和「复制路径」按钮。在平台的「选择文件」窗口里，
+把路径粘进文件名栏回车，比一层层翻文件夹快得多。
 
-```bash
-sudo ln -sf "$PWD/matrixmedia" /usr/local/bin/matrixmedia
-# 之后可直接
-matrixmedia cli publish --help
-```
+## 检测上游更新
 
-完整 CLI 说明见 [CLI 参考](/reference/cli)。
+账号中心右上角有个 **「检测更新」**，查的是上游 MatrixMedia 有没有发新版。
 
-## 图形界面
+**它只提示，不下载也不安装。** 上游是全自动发布流程，装回来会把闪星者变回它原来的样子。
+要不要跟进上游的改动，由你自己判断、自己动手。
 
-1. 安装并启动应用
-2. 在侧栏各平台完成账号登录
-3. 使用本地视频发布 / 批量设置进行矩阵分发
+## 常见问题
 
-打开应用后可在「项目详情」页查看 HTTP / MCP / CLI 接入说明。
+### 浏览器打不开 / 提示找不到 Chrome
 
-## 命令行（CLI）
+到账号中心确认 Chrome 路径配置正确。如果路径无效，发射台会在对应平台那一行
+显示红色的失败原因，而不是假装已经打开了。
 
-同一可执行文件支持 CLI。典型流程：
+### 换了电脑，登录态怎么办
 
-```bash
-# 抖音登录（终端二维码）
-matrixmedia cli login -p dy --phone 13800138000
+登录态存在 `%APPDATA%\matrix-video\profiles\` 下。平台本来也会不定期让账号重新登录，
+换机器直接重新扫码即可。
 
-# 发布（示例，参数以 --help 为准）
-matrixmedia cli publish --help
-```
+### 封面怎么办
 
-发布字段与 GUI 一致：`--title` 标题、`--description` 简介、`--short-title` 仅视频号短标题、`--tags` 标签。完整说明见 [CLI 参考](/reference/cli)。
-
-## HTTP API
-
-GUI 启动后，本机默认监听 `http://127.0.0.1:30088`，可通过 `POST /publish` 触发发布。
-
-详见 [HTTP API](/reference/http-api)。
-
-## MCP（AI 工具接入）
-
-仓库内置 `mcp/` 子包，可被 Claude Desktop、Cursor 等通过 stdio 调用。
-
-详见 [MCP](/reference/mcp)。
-
-## 教程视频
-
-[B 站教程](https://www.bilibili.com/video/BV1fiX5BzEb7)
-
-## 更多文档
-
-- 国内 Wiki：[Gitee Wiki](https://gitee.com/gzlingyi_0/pubtw/wikis/pages?sort_id=14772656&doc_id=7335804)
-- 源码仓库：[GitHub · MatrixMedia](https://github.com/hanliang97/MatrixMedia)
-- 官网文档：[hanliang97.github.io/MatrixMedia](https://hanliang97.github.io/MatrixMedia/)
+封面需要在各平台页面上手动上传。闪星者不做封面裁剪。
