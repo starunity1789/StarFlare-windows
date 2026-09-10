@@ -51,12 +51,21 @@
         <header class="lp-col-head">
           <span class="lp-col-title">平台</span>
           <span class="lp-col-actions">
-            <span class="lp-col-sub">{{ doneCount }} / {{ rows.length }} 已完成</span>
+            <span class="lp-col-sub">
+              <template v-if="warming">正在后台预热发布页…</template>
+              <template v-else>{{ doneCount }} / {{ rows.length }} 已完成</template>
+            </span>
+            <el-checkbox
+              :value="autoWarm"
+              class="lp-warm-toggle"
+              @change="setAutoWarm"
+              >自动预热</el-checkbox
+            >
             <el-button
               size="mini"
               :loading="openingAll"
               :disabled="!rows.length"
-              @click="openAll"
+              @click="openAll()"
               >全部打开</el-button
             >
           </span>
@@ -70,6 +79,10 @@
           </div>
           <div class="lp-row-state">
             <template v-if="row.done">已发布</template>
+            <template v-else-if="row.opening">正在打开…</template>
+            <template v-else-if="row.error">
+              <span class="lp-row-error" :title="row.error">打开失败：{{ row.error }}</span>
+            </template>
             <template v-else-if="row.opened">已打开，等待你发布</template>
             <template v-else>未开始</template>
           </div>
@@ -91,6 +104,10 @@
         <p class="lp-pt-tip">
           点「打开发布页」会用这个工作区专属的 Chrome 打开对应平台，账号身份不会串。
           在浏览器里手动上传发布完，回来点一下「已发布」。
+          <br />
+          开着「自动预热」时，发射台一弹出就在后台把这些页面拉起来了——平台后台页
+          本身要几秒才出得来，趁你看文案的工夫先加载完。发完先别关浏览器窗口，
+          留着的话再打开是秒开。
         </p>
       </section>
     </div>
@@ -119,7 +136,11 @@ import { ipcRenderer, shell, clipboard } from "electron";
 import path from "path";
 import dataRequest from "@/utils/dataRequest";
 import ptConfig from "@/utils/configUrl";
+import { readSettings, writeSettings } from "@/utils/library";
 import { buildPartition } from "../../shared/workspace.js";
+
+/** 批量打开时各平台启动之间的错峰，避免同一瞬间冷启动多个 Chrome 抢磁盘 */
+const OPEN_STAGGER_MS = 250;
 
 /**
  * 发射台：全手动发布。
@@ -139,6 +160,8 @@ export default {
       visible: false,
       saving: false,
       openingAll: false,
+      warming: false,
+      autoWarm: true,
       filePath: "",
       text: { title: "", shortTitle: "", description: "", tags: [] },
       meta: {},
@@ -191,9 +214,20 @@ export default {
         opened: false,
         opening: false,
         done: false,
+        error: "",
       }));
       this.saving = false;
       this.visible = true;
+
+      // 设置读回来之前先不预热：默认值猜错就是凭空弹出几个浏览器窗口
+      readSettings()
+        .then((s) => {
+          this.autoWarm = s.launchpadAutoWarm !== false;
+          if (this.autoWarm && this.visible && this.rows.length) {
+            this.warmUp();
+          }
+        })
+        .catch((e) => console.error("[launchpad] 读取预热设置失败:", e));
     },
     copy(value, label) {
       if (!value) return;
@@ -209,14 +243,16 @@ export default {
       // 直接定位到文件本身，省得再在文件夹里找
       shell.showItemInFolder(this.filePath);
     },
-    /** @param {boolean} [silent] 批量打开时不逐条弹提示 */
+    /** @param {boolean} [silent] 批量打开时不逐条弹提示，失败原因留在行上 */
     async open(row, silent = false) {
       const cfg = ptConfig[row.pt];
       if (!cfg || !cfg.upload) {
-        this.$message.error(`没有${row.pt}的发布页地址`);
+        row.error = "没有这个平台的发布页地址";
+        if (!silent) this.$message.error(`没有${row.pt}的发布页地址`);
         return false;
       }
       row.opening = true;
+      row.error = "";
       try {
         const res = await ipcRenderer.invoke("launchpad:open", {
           wsId: row.wsId,
@@ -224,9 +260,10 @@ export default {
           url: cfg.upload,
         });
         if (!res || !res.ok) {
-          this.$message.error(
-            `${row.pt} 打开失败：${(res && res.message) || "未知原因"}`
-          );
+          row.error = (res && res.message) || "未知原因";
+          if (!silent) {
+            this.$message.error(`${row.pt} 打开失败：${row.error}`);
+          }
           return false;
         }
         row.opened = true;
@@ -243,33 +280,64 @@ export default {
     /**
      * 一次性把所有平台的发布页都拉起来。
      *
-     * 每个平台是一个独立 profile 的 Chrome 实例，冷启动加上重型后台页面，
-     * 单个要好几秒。逐个点就是串行地等 4 次；一次性拉起来，等待就叠在一起，
-     * 处理第一个平台时后面几个已经在后台加载完了。
-     * 逐个启动之间留一点间隔，避免同时冷启动多个 Chrome 把机器卡住。
+     * 慢的不是 Chrome —— 实测冷启动到窗口出现约 0.3 秒。慢的是平台后台页自己：
+     * 首字节 0.5~2.5 秒（快手偶尔到 6 秒），之后还有几 MB JS。这段时间应用改不了，
+     * 只能让它们并行地流逝，而不是一个等完再等下一个。
+     *
+     * 所以这里齐头并进，只在「启动」之间留很小的错峰，避免同一瞬间冷启动多个
+     * Chrome 抢磁盘。原来每个之间干等 1200ms，4 个平台白白多花 3.6 秒。
      */
-    async openAll() {
+    async openAll(silent = false) {
       const pending = this.rows.filter((r) => !r.done);
       if (!pending.length) {
-        this.$message.info("没有待发布的平台");
-        return;
+        if (!silent) this.$message.info("没有待发布的平台");
+        return 0;
       }
       this.openingAll = true;
       let ok = 0;
       try {
-        for (let i = 0; i < pending.length; i += 1) {
-          // eslint-disable-next-line no-await-in-loop
-          const done = await this.open(pending[i], true);
-          if (done) ok += 1;
-          if (i < pending.length - 1) {
-            // eslint-disable-next-line no-await-in-loop
-            await new Promise((r) => setTimeout(r, 1200));
-          }
-        }
+        const results = await Promise.all(
+          pending.map((row, i) =>
+            new Promise((r) => setTimeout(r, i * OPEN_STAGGER_MS)).then(() =>
+              this.open(row, true)
+            )
+          )
+        );
+        ok = results.filter(Boolean).length;
       } finally {
         this.openingAll = false;
       }
-      if (ok) this.$message.success(`已打开 ${ok} 个平台的发布页`);
+      const failed = pending.length - ok;
+      if (failed) {
+        this.$message.error(
+          `${failed} 个平台没打开，看平台列表里的原因`
+        );
+      } else if (ok && !silent) {
+        this.$message.success(`已打开 ${ok} 个平台的发布页`);
+      }
+      return ok;
+    },
+    /**
+     * 预热：发射台一弹出就在后台把发布页拉起来。
+     *
+     * 用户读文案、复制标题这几十秒，平台页面已经在加载了；等他真要去传视频时
+     * 页面通常已经就绪。这不是省时间，是把等待挪到用户本来就在忙的时段。
+     */
+    async warmUp() {
+      this.warming = true;
+      try {
+        await this.openAll(true);
+      } finally {
+        this.warming = false;
+      }
+    },
+    async setAutoWarm(value) {
+      this.autoWarm = !!value;
+      try {
+        await writeSettings({ launchpadAutoWarm: this.autoWarm });
+      } catch (e) {
+        console.error("[launchpad] 保存预热设置失败:", e);
+      }
     },
     toggleDone(row) {
       row.done = !row.done;
@@ -420,6 +488,16 @@ export default {
   align-items: center;
   gap: 10px;
 }
+/* 表头里的复选框：Element 默认给 label 的行高会把这一行顶歪 */
+.launchpad-dialog .lp-warm-toggle {
+  margin: 0;
+  line-height: 1;
+}
+.launchpad-dialog .lp-warm-toggle .el-checkbox__label {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  padding-left: 5px;
+}
 
 .lp-field {
   margin-bottom: 12px;
@@ -497,6 +575,13 @@ export default {
   min-width: 0;
   font-size: 11.5px;
   color: var(--ink-3);
+}
+.lp-row-error {
+  color: var(--bad);
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .lp-row-actions {
   flex: none;

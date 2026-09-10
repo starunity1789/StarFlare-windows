@@ -1,6 +1,6 @@
 {
   "name": "matrix-video",
-  "version": "0.12.3",
+  "version": "0.12.4",
   "author": "星見",
   "description": "闪星者 StarFlare：多平台视频发布工具",
   "license": "GPL-2.0-only",
@@ -41,7 +41,8 @@
     "test:humanize-page-proxy": "node scripts/test-humanize-page-proxy.js",
     "test:publish-queue": "node scripts/test-publish-queue.js",
     "test:publish-outcome": "node scripts/test-publish-outcome.js",
-    "test:blbl-upload-input": "node scripts/test-blbl-upload-input.js"
+    "test:blbl-upload-input": "node scripts/test-blbl-upload-input.js",
+    "test:chrome-launch-probe": "node scripts/test-chrome-launch-probe.js"
   },
   "build": {
     "forceCodeSigning": false,

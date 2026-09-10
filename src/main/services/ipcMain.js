@@ -6,6 +6,7 @@ import {
   shell,
 } from "electron";
 import { spawn } from "child_process";
+import { probeChromeLaunch } from "./chromeLaunch";
 import Server from "../server/index";
 
 import { winURL } from "../config/StaticPath";
@@ -399,6 +400,15 @@ export default {
           { detached: true, stdio: "ignore" }
         );
         child.unref();
+
+        // spawn 的失败是异步报出来的。不挂 'error' 监听，Node 会把它升级成
+        // 主进程的未捕获异常；而不等结果就返回 ok，Chrome 压根没起来时界面
+        // 照样显示「已打开」。这里给一个短暂的观察窗口，把真实结果带回去。
+        const launch = await probeChromeLaunch(child);
+        if (!launch.ok) {
+          console.error(`[launchpad] ${pt} 启动失败: ${launch.message}`);
+          return { ok: false, message: launch.message };
+        }
         console.log(`[launchpad] ${pt} → ${profileDir}`);
         return { ok: true, profileDir };
       } catch (e) {
