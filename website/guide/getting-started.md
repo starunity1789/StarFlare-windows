@@ -5,7 +5,7 @@
 
 ## 安装
 
-到 [GitHub Releases](https://github.com/starunity1789-bot/StarFlare/releases)
+到 [GitHub Releases](https://github.com/starunity1789-bot/StarFlare-win/releases)
 下载 `StarFlare-<版本>-win-x64.exe` 安装。
 
 安装后标题栏会显示版本号（如 `v0.12.8`）——升级之后核对一下这个数字，

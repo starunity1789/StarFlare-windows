@@ -17,7 +17,7 @@ hero:
       link: /guide/getting-started
     - theme: alt
       text: 查看仓库
-      link: https://github.com/starunity1789-bot/StarFlare
+      link: https://github.com/starunity1789-bot/StarFlare-win
 
 features:
   - title: 账号身份不会串
@@ -87,4 +87,4 @@ puppeteer 自动化方案：自动填表、自动上传、自动点发布。**�
 
 以 **GPL-2.0** 开源，基于 [MatrixMedia](https://github.com/hanliang97/MatrixMedia)
 （作者 [@hanliang97](https://github.com/hanliang97)）改造。
-欢迎在 [GitHub](https://github.com/starunity1789-bot/StarFlare) 提 Issue 与 PR。
+欢迎在 [GitHub](https://github.com/starunity1789-bot/StarFlare-win) 提 Issue 与 PR。

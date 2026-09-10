@@ -1,7 +1,7 @@
 import { defineConfig } from "vitepress";
 
-const repoUrl = "https://github.com/starunity1789-bot/StarFlare";
-const siteUrl = "https://starunity1789-bot.github.io/StarFlare/";
+const repoUrl = "https://github.com/starunity1789-bot/StarFlare-win";
+const siteUrl = "https://starunity1789-bot.github.io/StarFlare-win/";
 const siteTitle = "闪星者 StarFlare — 不做自动化的多平台视频发布工具";
 const siteDescription =
   "闪星者 StarFlare：开源多平台视频发布工具。不模拟点击、不伪装浏览器、不注入脚本 —— 只把浏览器开到正确的账号身份上、把文案摊在手边，上传和发布由人完成。支持抖音、快手、哔哩哔哩、微信视频号、小红书，每个账号独立 Chrome 身份，全程本地运行。";
@@ -10,7 +10,7 @@ export default defineConfig({
   // base 必须和仓库名一致，否则所有 CSS/JS 都会 404。
   // 这里曾经是上游的 "/MatrixMedia/"，而站点部署在 /StarFlare/ 下，
   // 结果整个页面裸奔了很久。
-  base: "/StarFlare/",
+  base: "/StarFlare-win/",
   lang: "zh-CN",
   title: "闪星者 StarFlare",
   description: siteDescription,
@@ -28,7 +28,7 @@ export default defineConfig({
   },
 
   head: [
-    ["link", { rel: "icon", href: "/StarFlare/favicon.ico" }],
+    ["link", { rel: "icon", href: "/StarFlare-win/favicon.ico" }],
     ["meta", { name: "robots", content: "index,follow" }],
     ["meta", { name: "theme-color", content: "#e0a63c" }],
     ["meta", { property: "og:type", content: "website" }],
