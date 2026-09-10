@@ -725,6 +725,20 @@ async function doUpload(data, transport, queueDone, runtimeTask) {
         window.chrome.runtime = window.chrome.runtime || {};
       });
 
+      // 预先把权限置为「全部拒绝」，避免平台页面弹出定位、通知等授权气泡。
+      // 发布视频不需要这些权限；气泡还会抢走焦点，干扰自动化点击。
+      // 传空数组 = 不授予任何权限，浏览器直接拒绝且不再询问。
+      try {
+        const origin = new URL(data.url).origin;
+        await realBrowser.defaultBrowserContext().overridePermissions(origin, []);
+        console.log(`[real-chrome][${data.pt}] 已预置权限为拒绝: ${origin}`);
+      } catch (e) {
+        console.warn(
+          `[real-chrome][${data.pt}] 预置权限失败（不影响发布）:`,
+          (e && e.message) || e
+        );
+      }
+
       // 4.1 网络与控制台诊断。页面停在骨架屏时，JS 其实跑了、只是数据请求没回来，
       //     光看 DOM 永远查不出原因。这里把失败的请求和页面报错记下来，
       //     只监听、不拦截，发布结束即失效。
