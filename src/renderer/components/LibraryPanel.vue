@@ -32,9 +32,10 @@
       style="width: 100%"
     >
       <el-table-column prop="date" label="日期" width="110" />
+      <!-- 标题读 post.yaml，不读文件夹名：文件夹名是新建那一刻定死的，改文案不会改它 -->
       <el-table-column label="标题" min-width="220">
         <template slot-scope="scope">
-          <span class="ep-title">{{ scope.row.folderTitle || "（未命名）" }}</span>
+          <span class="ep-title">{{ scope.row.title || scope.row.folderTitle || "（未命名）" }}</span>
         </template>
       </el-table-column>
       <el-table-column label="素材" width="170">
@@ -204,6 +205,7 @@ import {
   readPost,
   episodeVideoPath,
   writePost,
+  renameEpisodeToTitle,
   importAsset,
   lastEpisode,
 } from "@/utils/library";
@@ -356,11 +358,23 @@ export default {
     save() {
       try {
         writePost(this.editingDir, this.post);
-        this.showEditor = false;
-        this.reload();
-        this.$message.success("已写入 post.yaml");
       } catch (e) {
         this.$message.error("保存失败：" + e.message);
+        return;
+      }
+      // 文案已经落盘了，后面改名成不成都不该再挡着用户
+      this.showEditor = false;
+      const r = renameEpisodeToTitle(this.editingDir, this.post.title);
+      if (r.renamed) this.editingDir = r.dir;
+      this.reload();
+      if (r.ok) {
+        this.$message.success("已写入 post.yaml");
+      } else {
+        // 文件夹被资源管理器或播放器占着就会改名失败。列表标题读的是 post.yaml，
+        // 所以这只是文件夹名难看，功能不受影响 —— 说一声就行，不当错误报。
+        this.$message.warning(
+          "已写入 post.yaml；文件夹没能改名（可能正被占用），不影响使用"
+        );
       }
     },
     /**

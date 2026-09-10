@@ -3,7 +3,7 @@
 写给接手这个项目的下一个人（或下一个 AI 会话）。读完这份就能直接干活，
 不需要翻聊天记录。
 
-最后更新：2026-09-10，版本 0.12.4，分支 `starflare`。
+最后更新：2026-09-10，版本 0.12.5，分支 `starflare`。
 
 ---
 
@@ -93,7 +93,28 @@ IPC `app:apiToken` 取一次。服务只监听 `127.0.0.1`。
 
 **教训**：凡是「开发模式好用、打包后不好用」的问题，先想 origin / 路径 / 打包资源。
 
-### 4.4 localStorage 按 origin 隔离
+### 4.4 一期的标题，真源是 post.yaml，不是文件夹名
+
+文件夹名 `<日期> <标题>` 是在**新建那一刻**用当时的 `post.title` 拼死的，之后在
+编辑器里改标题不会改文件夹名。素材库列表原来显示的是从文件夹名反解出来的标题，
+于是标题永远停在创建那一刻：
+
+- 工作区第一期：新建时 `post.title` 是空的 → 文件夹只有日期 → 恒显示「（未命名）」
+- 后面几期：新建 = 整份复制上一期 → 文件夹带着上期标题 → 恒显示上一期的名字
+
+现已改成列表读 `post.yaml`（`listEpisodes` 会返回 `title`），保存文案时再顺带把
+文件夹改名（`renameEpisodeToTitle`）。**改名是尽力而为，失败不阻断保存** ——
+文件夹被资源管理器占着、视频正被播放器读着，Windows 上 rename 就会 EPERM/EBUSY。
+显示层已经不依赖文件夹名了，名字对不上只是难看。
+
+改名里两个容易写错的地方：
+
+- **比的是文件夹名，不是标题**。`episodeFolderName` 会清洗 Windows 非法字符并截到
+  40 字，直接拿标题比会把「清洗后本来就一样」误判成要改名，每次保存都白改一遍。
+- **只改大小写不是撞名**。Windows 不区分大小写，`existsSync` 会命中自己，
+  得用 `realpathSync.native` 认出来，否则 `abc` → `ABC` 会变成 `ABC (2)`。
+
+### 4.5 localStorage 按 origin 隔离
 
 发布对话框的账号树曾经读 `localStorage.accountTree`，那份快照的唯一写入方是
 旧外壳的 `permission.js`（已删）。开发模式的 origin 是 `http://localhost:9080`，
@@ -115,7 +136,7 @@ src/renderer/components/LocalVideoPublish.vue 发布对话框（前两步）
 src/renderer/views/videoManager/             发布台页面
 src/renderer/views/accounts/                 账号中心
 src/renderer/views/history/                  发布历史
-src/renderer/utils/library.js                素材库文件层（post.yaml 读写）
+src/renderer/utils/library.js                素材库文件层（post.yaml 读写、按标题改名）
 src/shared/workspace.js                      工作区模型、partition 拼装
 src/shared/postFile.js                       post.yaml 模型
 src/main/services/ipcMain.js                 IPC，含 launchpad:open
@@ -165,6 +186,7 @@ yarn test:publish-queue        # 串行队列：顺序、看门狗、间隔、�
 yarn test:publish-outcome      # 发布成败判定
 yarn test:blbl-upload-input    # 哔哩哔哩上传输入框选择规则
 yarn test:chrome-launch-probe  # 发射台启动判定（Chrome 到底有没有起来）
+yarn test:episode-title        # 素材库标题真源与文件夹改名的边界
 yarn test:humanize-page-proxy  # 拟人化 Proxy 的私有字段回归
 ```
 

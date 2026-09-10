@@ -90,7 +90,14 @@ export async function workspaceDir(workspaceName) {
 
 /**
  * 列出该工作区下的所有期，按文件夹名倒序（日期在前，所以就是按时间倒序）。
- * 只做目录扫描，不读 post.yaml，列表页要快。
+ *
+ * 这里要读每一期的 post.yaml。原来为了「列表页要快」只扫目录、拿文件夹名当标题，
+ * 结果是列表显示的标题永远停在**新建那一刻**：新建一期是整份复制上一期，文件夹
+ * 名当场就用继承来的标题定死了，之后在编辑器里改标题不会改文件夹名。于是工作区
+ * 第一期恒显示「（未命名）」，后面几期恒显示上一期的名字。
+ *
+ * post.yaml 是标题的唯一真源，列表就该读它。实测每期几十 KB，上百期也就几十毫秒。
+ * `folderTitle` 仍然保留，改名逻辑要拿它跟真标题比对。
  */
 export async function listEpisodes(workspaceName) {
   const dir = await workspaceDir(workspaceName);
@@ -108,12 +115,14 @@ export async function listEpisodes(workspaceName) {
     .map((name) => {
       const full = path.join(dir, name);
       const parsed = parseEpisodeFolderName(name);
+      const hasPost = fs.existsSync(path.join(full, POST_FILE));
       return {
         name,
         dir: full,
         date: parsed.date,
         folderTitle: parsed.title,
-        hasPost: fs.existsSync(path.join(full, POST_FILE)),
+        title: hasPost ? readPost(full).title : "",
+        hasPost,
         hasVideo: fs.existsSync(path.join(full, VIDEO_FILE)),
         hasCover: fs.existsSync(path.join(full, COVER_FILE)),
       };
@@ -189,6 +198,71 @@ export async function createEpisode(workspaceName, options = {}) {
     post,
     inheritedFrom: last ? last.name : "",
   };
+}
+
+/** 两个路径是否指向同一个文件夹。Windows 不区分大小写，只改大小写时得认出来 */
+function isSameFolder(a, b) {
+  try {
+    // native 版在 Windows 上返回磁盘上真实的大小写，普通版不一定
+    const real = fs.realpathSync.native || fs.realpathSync;
+    return real(a) === real(b);
+  } catch (_) {
+    return false;
+  }
+}
+
+/**
+ * 把一期的文件夹改名成 `<日期> <当前标题>`，让资源管理器里看到的也是真标题。
+ *
+ * 三条约束：
+ *
+ * 1. **比的是文件夹名，不是标题**。`episodeFolderName` 会清洗 Windows 非法字符
+ *    并截到 40 字，直接拿标题比会把「清洗后本来就一样」误判成需要改名，每次保存
+ *    都白改一遍。
+ * 2. **文件夹名不带日期就不动它**。用户手工建的、命名规则之外的目录，不该被改。
+ * 3. **改不动就算了，绝不阻断保存**。文件夹被资源管理器占着、视频正被播放器读着，
+ *    Windows 上 rename 就会 EPERM/EBUSY。文案已经写进 post.yaml 了，列表也已经
+ *    改成读 post.yaml，文件夹名对不上只是难看，不影响用。
+ *
+ * @param {string} episodeDir
+ * @param {string} title
+ * @returns {{ ok: boolean, renamed: boolean, dir: string, name: string, message?: string }}
+ */
+export function renameEpisodeToTitle(episodeDir, title) {
+  const currentName = path.basename(episodeDir);
+  const stay = () => ({
+    ok: true,
+    renamed: false,
+    dir: episodeDir,
+    name: currentName,
+  });
+
+  const parsed = parseEpisodeFolderName(currentName);
+  if (!parsed.date) return stay();
+
+  const wanted = episodeFolderName(parsed.date, title);
+  if (wanted === currentName) return stay();
+
+  const parent = path.dirname(episodeDir);
+  let target = path.join(parent, wanted);
+  // 同一天同标题已经有一期了就加序号，别覆盖人家的内容
+  let n = 2;
+  while (fs.existsSync(target) && !isSameFolder(target, episodeDir)) {
+    target = path.join(parent, `${wanted} (${n++})`);
+  }
+
+  try {
+    fs.renameSync(episodeDir, target);
+    return { ok: true, renamed: true, dir: target, name: path.basename(target) };
+  } catch (e) {
+    return {
+      ok: false,
+      renamed: false,
+      dir: episodeDir,
+      name: currentName,
+      message: e.message,
+    };
+  }
 }
 
 /** 把外部文件复制进这一期，统一改成固定文件名 */
