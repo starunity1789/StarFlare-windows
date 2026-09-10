@@ -4,6 +4,7 @@ import path from "path";
 import fs from "fs";
 import xlsx from "xlsx";
 import { normalizeCreativeStatement } from "../../shared/creativeStatement.js";
+import { buildPartition } from "../../shared/workspace.js";
 import { getCliSubArgv, isCliMode } from "./detectArgv";
 import { parsePublishArgs, publishHelpText } from "./parsePublishArgs";
 import {
@@ -197,6 +198,45 @@ function isSameArticleRecord(record, target) {
  * @param {object} cfg - platform config from ptConfig
  * @returns {Promise<number>} exit code: 0=all success, 1=partial failure, 2=all failed
  */
+
+/**
+ * 按 --phone（工作区名）+ 平台，从账号库里找出账号，补上真实 partition 与账号级设置。
+ * 用户显式传了 --partition 时以用户为准。
+ */
+function applyAccountFromStore(v) {
+  try {
+    const res = changeData({ fileName: "account", type: "get", pageSize: 9999 });
+    const raw = res && res.data && typeof res.data === "object" ? res.data : {};
+    const all = [];
+    for (const date of Object.keys(raw)) {
+      for (const row of raw[date] || []) if (row && row.wsId) all.push(row);
+    }
+    const wanted = String(v.phone || "").split("-")[0];
+    const hit = all.find(
+      (a) => a.pt === v.platform && (!wanted || String(a.phone) === wanted)
+    );
+    if (!hit) {
+      if (wanted) {
+        console.warn(
+          `[cli] 账号库里找不到「${wanted} / ${v.platform}」，将沿用命令行给出的 partition`
+        );
+      }
+      return;
+    }
+    if (!v.partitionFromUser) {
+      v.partition = buildPartition(hit.wsId, hit.pt);
+    }
+    if (v.useRealBrowser === undefined) v.useRealBrowser = !!hit.useRealBrowser;
+    if (!v.blblCategory && hit.blblCategory) v.blblCategory = hit.blblCategory;
+    console.log(
+      `[cli] 账号已匹配：${hit.phone} / ${hit.pt} → ${v.partition}` +
+        `（真实浏览器=${v.useRealBrowser ? "是" : "否"}）`
+    );
+  } catch (e) {
+    console.warn("[cli] 读取账号库失败，沿用命令行参数:", (e && e.message) || e);
+  }
+}
+
 async function runBatchDirPublish(v, cfg) {
   const resolvedDir = path.resolve(v.dir);
   if (!fs.existsSync(resolvedDir) || !fs.statSync(resolvedDir).isDirectory()) {
@@ -562,6 +602,11 @@ export async function runCliMain(argv = process.argv) {
     }
 
     const v = parsed.value;
+    // CLI 此前直接把 `persist:<phone><平台>` 当 partition，那是上游按手机号分号的
+    // 旧格式，从未跟上工作区改造：真实 partition 是 `persist:<wsId>:<平台>`。
+    // 结果 CLI 连到一个空 session，永远被判成未登录；账号级设置（真实浏览器、
+    // B站分区等）同样拿不到。这里按账号记录把它们补齐。
+    applyAccountFromStore(v);
     const cfg = ptConfig[v.platform];
     if (!cfg) {
       console.error("内部错误: 未找到平台配置", v.platform);

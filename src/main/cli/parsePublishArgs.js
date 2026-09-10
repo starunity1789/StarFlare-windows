@@ -60,6 +60,8 @@ export function parsePublishArgs(subArgv) {
       out.phone = args[++i];
     } else if (a === "--partition") {
       out.partition = args[++i];
+      // 用户显式指定时，账号库解析不再覆盖
+      out.partitionFromUser = true;
     } else if (a === "--title" || a === "-t") {
       out.title = args[++i];
     } else if (a === "--description" || a === "--desc") {
