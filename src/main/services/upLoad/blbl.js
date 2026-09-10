@@ -253,26 +253,48 @@ async function selectBlblCreativeStatement(page, data, event) {
  * 页面上有两个 name="buploader" 的输入框，另一个只收 .txt（字幕），
  * 必须按 accept 里是否包含视频扩展名来区分。
  */
+export function pickBlblUploadInput(candidates) {
+  // 只认收视频的
+  const video = candidates.filter((c) =>
+    /\.mp4|\.mov|\.mkv|\.flv/i.test(c.accept || "")
+  );
+  if (!video.length) return -1;
+  // 打分：真正接管上传的那个是可见的 buploader。
+  // 页面上还会残留一个 name 为空、offsetParent 为 null 的隐藏输入框，
+  // 文件塞进去不会有任何反应，也不报错。
+  const score = (c) => (c.visible ? 2 : 0) + (c.name === "buploader" ? 1 : 0);
+  let best = 0;
+  for (let i = 1; i < video.length; i += 1) {
+    if (score(video[i]) > score(video[best])) best = i;
+  }
+  return video[best].index;
+}
+
 async function resolveBlblUploadInput(page) {
   const deadline = Date.now() + WAIT_SELECTOR_APPEAR_MS;
   while (Date.now() < deadline) {
-    // 1) 先按 accept 认「收视频的那个」。
-    //    投稿页上有两个 input[type=file]，另一个只收 .txt 字幕；
-    //    上游的 `.bcc-upload input[type="file"]` 取的是第一个匹配项，
-    //    实测会命中字幕框 —— 视频塞进去，页面毫无反应且没有任何报错。
-    //    所以按语义挑选优先于照顾上游写法。
     const inputs = await page.$$('input[type="file"]');
-    for (const input of inputs) {
-      const accept = await page.evaluate(
-        (el) => el.getAttribute("accept") || "",
-        input
+    if (inputs.length) {
+      const meta = await page.evaluate(() =>
+        [...document.querySelectorAll('input[type="file"]')].map((el, index) => ({
+          index,
+          name: el.name || "",
+          accept: el.getAttribute("accept") || "",
+          visible: el.offsetParent !== null,
+        }))
       );
-      if (/\.mp4|\.mov|\.mkv|\.flv/i.test(accept)) {
-        console.log(`[blbl] 命中视频文件输入框，accept=${accept.slice(0, 40)}…`);
-        return input;
+      const pick = pickBlblUploadInput(meta);
+      if (pick >= 0 && inputs[pick]) {
+        const m = meta[pick];
+        console.log(
+          `[blbl] 命中视频文件输入框 #${pick}（name=${m.name || "空"}，` +
+            `可见=${m.visible}，accept=${m.accept.slice(0, 30)}…），` +
+            `页面共 ${meta.length} 个 file input`
+        );
+        return inputs[pick];
       }
     }
-    // 2) 兜底：页面结构再变时退回上游选择器，总比什么都不做强
+    // 兜底：页面结构再变时退回上游选择器，总比什么都不做强
     const legacy = await page.$('.bcc-upload input[type="file"]');
     if (legacy) {
       console.warn(
