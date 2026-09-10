@@ -129,6 +129,10 @@ IPC `app:apiToken` 取一次。服务只监听 `127.0.0.1`。
 现在登录也走 `launchpad:open`，和发射台同一个 profile：同一个浏览器、同一份指纹、
 一份登录态。Electron 不再碰任何平台页面。
 
+**五个平台都已实测可正常登录**（2026-09-10，0.12.7）。视频号本来最没底 —— 它原来
+那份伪装 UA 带 `MicroMessenger` 标识，换成真实 Chrome 后可能被要求走别的登录方式，
+结果是没问题。
+
 **连带的取舍**：账号中心原来的「登录状态」「Cookie 预计有效」两列和「检测全部登录态」
 按钮读的是 Electron session 的 cookie（`getCookie.js`）。登录搬走之后它们只会一律
 显示「已掉线」，所以一并删掉了 —— 登没登录以浏览器里看到的为准。真实 Chrome 的
@@ -241,6 +245,27 @@ src/main/cli/                                CLI 发布
 这些代码是好的、也有测试，只是不再被界面调用。**先别删** ——
 万一将来要恢复部分自动化，它们是现成的。但也**不要因为它们存在就默认它们能用**：
 平台页面一直在变，这些选择器很可能已经失效。
+
+#### 两个必须一直死着的登录 handler
+
+上面那些「留着以备恢复」的代码里，有两个是例外 —— 它们做的是**指纹伪装**，
+而伪装比裸自动化更容易被平台抓（正常 Chrome 的 `navigator.webdriver` 本来就是
+false，用 `defineProperty` 造一个假的，对方一测 getter 的 `toString()` 就露馅：
+真的是 `[native code]`，假的不是。等于举手说「我在藏东西」）。
+
+| IPC | 位置 | 干了什么 |
+|---|---|---|
+| `open-xhs-real-chrome-login` | `ipcMain.js` | puppeteer 起 Chrome，`ignoreDefaultArgs: ["--enable-automation"]` + `--disable-blink-features=AutomationControlled` + 注入 `navigator.webdriver = false` |
+| `open-account-login-window` | `ipcMain.js` | Electron BrowserWindow + `setUserAgent` 伪装成 `Chrome/138`（Client Hints 改不掉，见 4.5） |
+
+**两个都已经没有任何渲染层调用**，登录统一走 4.5 说的真实 Chrome。
+
+2026-09-10 用户收到小红书的账号违规预警，原话是「疑似使用三方工具或脚本自动
+浏览、查看或发布内容」「请勿以技术手段模拟真人行为」—— 那句话几乎是逐字在描述
+上表第一行的代码。查证下来警告对应的是**改造之前**的行为（`chrome-xhs-profile`
+目录最后写入是前一天），不是当天手动流程招来的，但这两条路径留着就是风险。
+
+**永远不要把它们重新接回界面。** 要恢复自动化的话，也别从伪装开始。
 
 ### 已删除
 
