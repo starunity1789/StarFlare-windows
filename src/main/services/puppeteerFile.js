@@ -29,6 +29,7 @@ import {
   closePreviousChrome,
 } from "./chromeProfile.js";
 import { humanizePage } from "./humanize/pageProxy.js";
+import { captureFailureScene } from "./forensics.js";
 import {
   nextGapMs,
   createBreaker,
@@ -806,7 +807,13 @@ async function doUpload(data, transport, queueDone, runtimeTask) {
       console.log(`[real-chrome][${data.pt}] 导航到发布页:`, data.url);
       // 平台首页资源多，domcontentloaded 常常迟迟不来，但地址其实早就到位了。
       // 这里一边导航一边轮询地址：到了发布页就立刻往下走，不白等满 30 秒。
-      const NAV_TIMEOUT_MS = 30000;
+      // 抖音创作页实测经常超过 30 秒才 commit，30 秒的上限会把正常加载判成失败。
+      const NAV_TIMEOUT_MS = 60000;
+      // 首次导航偶发被对端掐断（ERR_CONNECTION_CLOSED），重试一次通常就好。
+      // 没有重试时，代码会把「页面没打开」误判成「未登录」，弹窗叫用户登录，
+      // 再干等 5 分钟——用户看到的就是一个打不开的错误页配一句请登录。
+      const NAV_ATTEMPTS = 3;
+      const attemptNavigation = async () => {
       const navigation = page
         .goto(data.url, { waitUntil: "domcontentloaded", timeout: NAV_TIMEOUT_MS })
         .catch((navErr) => {
@@ -850,6 +857,26 @@ async function doUpload(data, transport, queueDone, runtimeTask) {
         }
       })();
       await Promise.race([navigation, urlSettled]);
+      };
+
+      for (let attempt = 1; attempt <= NAV_ATTEMPTS; attempt += 1) {
+        if (attempt > 1) {
+          console.warn(
+            `[real-chrome][${data.pt}] 页面未加载出来，第 ${attempt} 次重试导航`
+          );
+          await new Promise((r) => setTimeout(r, 2000));
+        }
+        await attemptNavigation();
+        if (finished) return;
+        let u = "";
+        try {
+          u = String(page.url() || "");
+        } catch (_) {}
+        // 只有「压根没加载出来」才值得重试。落到登录页或其他页面都是有效结果，
+        // 交给下面的登录判断，不该再重来一次。
+        const blank = !u || u === "about:blank" || /^chrome-error:/.test(u);
+        if (!blank) break;
+      }
 
       // 诊断：Chrome 里到底开了几个标签、分别在哪
       try {
@@ -865,6 +892,29 @@ async function doUpload(data, transport, queueDone, runtimeTask) {
       const onPublishPage = (url) => isOnPublishPage(data.pt, url);
 
       let currentUrl = page.url();
+
+      // 页面压根没加载出来（空白页或 Chrome 错误页）和「被重定向到登录页」是
+      // 两回事。原先不加区分，一律当成未登录，于是用户面对一个打不开的错误页，
+      // 却收到一句「请登录」，然后干等 5 分钟。
+      const pageBlank =
+        !currentUrl ||
+        currentUrl === "about:blank" ||
+        /^chrome-error:/.test(currentUrl);
+      if (pageBlank && !onPublishPage(currentUrl)) {
+        console.error(
+          `[real-chrome][${data.pt}] 重试 ${NAV_ATTEMPTS} 次后页面仍未加载，当前 URL: ${currentUrl}`
+        );
+        await captureFailureScene({
+          page,
+          platform: data.pt,
+          reason: "发布页始终未能加载",
+          extra: { url: data.url, attempts: NAV_ATTEMPTS },
+        }).catch(() => {});
+        throw new Error(
+          `发布页打不开（已重试 ${NAV_ATTEMPTS} 次）。这是网络或平台侧的问题，不是登录问题；稍后重试通常即可。`
+        );
+      }
+
       if (!onPublishPage(currentUrl)) {
         console.log(
           `[real-chrome][${data.pt}] 未在发布页，可能未登录，当前 URL:`,
