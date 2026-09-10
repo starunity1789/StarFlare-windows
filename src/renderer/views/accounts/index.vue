@@ -10,6 +10,9 @@
         </p>
       </div>
       <div class="header-actions">
+        <el-button size="small" :loading="checkingUpstream" @click="checkUpstream">
+          检测更新
+        </el-button>
         <el-button type="primary" size="small" @click="openAdd">
           添加账号
         </el-button>
@@ -177,6 +180,37 @@
       </template>
     </el-dialog>
 
+    <!-- 上游有新版：只报信，不下载不安装 -->
+    <el-dialog
+      title="上游 MatrixMedia 有新版本"
+      :visible.sync="showUpstream"
+      width="640px"
+      append-to-body
+    >
+      <p class="upstream-line">
+        <strong>{{ upstream.tag }}</strong>
+        <span v-if="upstream.name && upstream.name !== upstream.tag">
+          · {{ upstream.name }}
+        </span>
+        <span v-if="upstream.publishedAt" class="muted">
+          · {{ upstream.publishedAt }}
+        </span>
+      </p>
+      <p class="muted">
+        闪星者不会自动下载或安装任何东西。要不要跟进这次改动，由你自己判断、
+        自己动手 —— 上游是全自动发布流程，直接装回来会把这个项目变回去。
+      </p>
+      <!-- 上游发布说明是别人写的内容，只能当纯文本显示，绝不按 HTML 渲染 -->
+      <pre v-if="upstream.body" class="upstream-body">{{ upstream.body }}</pre>
+      <p v-else class="muted">（这次没有更新说明）</p>
+      <template #footer>
+        <el-button @click="showUpstream = false">先放着</el-button>
+        <el-button type="primary" @click="markUpstreamSeen">
+          知道了，记为已读
+        </el-button>
+      </template>
+    </el-dialog>
+
     <!-- 单账号发布设置 -->
     <AccountSettingsDialog
       ref="settingsDialog"
@@ -193,6 +227,13 @@ import openLoginWindow from "@/utils/openLoginWindow";
 import { useWorkspaceStore } from "@/store/workspace";
 import { useAccountsStore } from "@/store/accounts";
 import { MAX_WORKSPACES, chromeProfileDirName } from "../../../shared/workspace.js";
+import { UPSTREAM_LATEST_URL } from "../../../shared/updateSource.js";
+import {
+  normalizeUpstreamRelease,
+  compareUpstream,
+  trimReleaseBody,
+} from "../../../shared/upstreamRelease.js";
+import { readSettings, writeSettings } from "@/utils/library";
 import AccountSettingsDialog from "@/components/AccountSettingsDialog.vue";
 
 export default {
@@ -201,6 +242,9 @@ export default {
   data() {
     return {
       maxWorkspaces: MAX_WORKSPACES,
+      checkingUpstream: false,
+      showUpstream: false,
+      upstream: { tag: "", name: "", publishedAt: "", body: "" },
       editingId: "",
       editingName: "",
       newWsName: "",
@@ -241,6 +285,59 @@ export default {
     },
     profileOf(row) {
       return chromeProfileDirName(row.wsId, row.pt);
+    },
+    /**
+     * 查一下上游 MatrixMedia 有没有出新版 —— **只提示，不下载不安装**。
+     *
+     * 闪星者的版本号早就和上游岔开了（这边 0.12.x，上游 0.11.3），所以比的是
+     * tag 变没变，不是版本号大小；否则上游发 0.11.4 会因为「比 0.12.7 小」
+     * 被判成没更新，恰好漏掉最该提示的情况。见 shared/upstreamRelease.js。
+     */
+    async checkUpstream() {
+      this.checkingUpstream = true;
+      try {
+        const res = await fetch(UPSTREAM_LATEST_URL);
+        if (!res.ok) {
+          this.$message.warning(`查不到上游信息：接口返回 ${res.status}`);
+          return;
+        }
+        const release = normalizeUpstreamRelease(await res.json());
+        const settings = await readSettings();
+        const status = compareUpstream(release, settings.upstreamSeenTag);
+
+        if (status === "unknown") {
+          this.$message.warning("查不到上游信息：返回的内容里没有版本号");
+          return;
+        }
+        if (status === "first") {
+          // 第一次查没有基线，记下当前版本，这次不算「有更新」
+          await writeSettings({ upstreamSeenTag: release.tag });
+          this.$message.success(
+            `上游当前是 ${release.tag}，已记为基线。以后上游有新版会提示。`
+          );
+          return;
+        }
+        if (status === "same") {
+          this.$message.success(`无更新，上游仍是 ${release.tag}`);
+          return;
+        }
+
+        this.upstream = { ...release, body: trimReleaseBody(release.body) };
+        this.showUpstream = true;
+      } catch (e) {
+        this.$message.error("检测失败：" + ((e && e.message) || e));
+      } finally {
+        this.checkingUpstream = false;
+      }
+    },
+    async markUpstreamSeen() {
+      try {
+        await writeSettings({ upstreamSeenTag: this.upstream.tag });
+        this.showUpstream = false;
+        this.$message.success("已记为已读，下次不再提示这一版");
+      } catch (e) {
+        this.$message.error("记录失败：" + ((e && e.message) || e));
+      }
     },
     startRename(w) {
       this.editingId = w.id;

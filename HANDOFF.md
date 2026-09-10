@@ -3,7 +3,7 @@
 写给接手这个项目的下一个人（或下一个 AI 会话）。读完这份就能直接干活，
 不需要翻聊天记录。
 
-最后更新：2026-09-10，版本 0.12.7，分支 `starflare`。
+最后更新：2026-09-10，版本 0.12.8，分支 `starflare`。
 
 ---
 
@@ -168,7 +168,34 @@ cookie 在 profile 的 SQLite 里且被 DPAPI 加密，应用读不了，这是�
 这是安全的失败方向。**要发版就在 GitHub 上建 Release，资产名保持
 `StarFlare-<版本>-win-x64.exe`**，`pickReleaseInstaller` 按这个后缀匹配。
 
-### 4.7 localStorage 按 origin 隔离
+**注意这个自动检查是完全静默的**：启动时跑一次（按自然日节流，记在 localStorage 的
+`matrixmedia-update-check-date`），界面上没有任何入口，只有真的开始下载才会弹窗。
+所以「它到底跑没跑、跑向哪里」只能翻主进程日志（`<userData>/logs/<日期>.log`，
+搜 `更新接口` 或 `remoteVer`）。
+
+### 4.7 账号中心的「检测更新」看的是上游，而且只报信
+
+和 4.6 那套自动更新是两回事，别搞混：
+
+| | 4.6 的自动更新 | 4.7 的「检测更新」按钮 |
+|---|---|---|
+| 查谁 | 自己的 GitHub Release | **上游 MatrixMedia**（Gitee `gzlingyi_0/pubtw`） |
+| 什么时候 | 启动时自动，每天一次 | 用户点了才查 |
+| 查到之后 | 下载 + 提示安装 | **只提示，什么都不做** |
+
+用户要的是「知道上游有没有动静，好自己决定要不要跟进」，**绝不是把上游装回来** ——
+上游是全自动发布流程，装回来这个项目就白改了。所以那个按钮的代码路径里
+**不存在任何 download / installer 调用**，改这块时务必保持。
+
+**判断依据是 tag 变没变，不是版本号大小。** 闪星者的版本号早和上游岔开了
+（这边 0.12.x，上游 0.11.3）。拿大小比的话，上游真发了 0.11.4 也会因为
+「比 0.12.7 小」被判成没更新，恰好漏掉最该提示的情况。逻辑在
+`src/shared/upstreamRelease.js`，基线存在 settings 的 `upstreamSeenTag`。
+
+上游的发布说明是**别人写的内容**，界面上只能用 `{{ }}` 纯文本插值，
+**永远不要用 `v-html` 渲染它**。
+
+### 4.8 localStorage 按 origin 隔离
 
 发布对话框的账号树曾经读 `localStorage.accountTree`，那份快照的唯一写入方是
 旧外壳的 `permission.js`（已删）。开发模式的 origin 是 `http://localhost:9080`，
@@ -242,6 +269,7 @@ yarn test:blbl-upload-input    # 哔哩哔哩上传输入框选择规则
 yarn test:chrome-launch-probe  # 发射台启动判定（Chrome 到底有没有起来）
 yarn test:episode-title        # 素材库标题真源与文件夹改名的边界
 yarn test:open-login-window    # 登录走真实 Chrome，以及 wsId 的来源
+yarn test:upstream-release     # 上游有没有动静的判断（比 tag 而非版本号大小）
 yarn test:humanize-page-proxy  # 拟人化 Proxy 的私有字段回归
 ```
 

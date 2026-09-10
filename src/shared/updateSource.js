@@ -29,3 +29,16 @@ export const UPDATE_LIST_PATH = `/repos/${UPDATE_REPO}/releases?page=1&per_page=
 
 /** 渲染进程取更新说明用 */
 export const UPDATE_LATEST_URL = `https://${UPDATE_API_HOST}${UPDATE_LATEST_PATH}`;
+
+/**
+ * 上游 MatrixMedia 的发布通道 —— **只用来看看上游有没有动静**。
+ *
+ * 这个地址曾经是闪星者自己的更新源，会不经确认就下载安装（见本文件开头）。
+ * 现在它只服务账号中心那个「检测更新」按钮：查一下、报个信，仅此而已。
+ * 要不要跟进上游的改动，由人自己判断、自己动手。
+ *
+ * **永远不要在这个地址上恢复任何下载或安装动作。**
+ */
+export const UPSTREAM_REPO = "gzlingyi_0/pubtw";
+
+export const UPSTREAM_LATEST_URL = `https://gitee.com/api/v5/repos/${UPSTREAM_REPO}/releases/latest`;
