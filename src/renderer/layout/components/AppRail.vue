@@ -48,7 +48,7 @@
 
     <div class="rail-foot">
       <div>{{ chromeLabel }}</div>
-      <div>串行 · 随机间隔 · 熔断开</div>
+      <div>串行 · 同平台间隔 · 熔断开</div>
     </div>
   </nav>
 </template>

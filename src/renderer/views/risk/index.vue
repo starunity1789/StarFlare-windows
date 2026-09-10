@@ -18,10 +18,11 @@
 
       <div class="opt">
         <div class="opt-text">
-          <div class="opt-title">平台之间随机等待</div>
+          <div class="opt-title">同平台多账号之间随机等待</div>
           <div class="opt-desc">
-            每次在区间内取随机值，不使用固定间隔。只在同一批连续发布内生效，
-            隔了很久再手动发一条不会干等。
+            仅在连续两个任务落在<strong>同一平台</strong>时生效：同一平台的多个账号
+            在几分钟内从同一台机器发布，站内是能关联上的。不同平台之间互相看不到
+            对方的时间，所以一批里换平台会直接连发，不再干等。
           </div>
         </div>
         <div class="opt-ctl">
@@ -65,7 +66,8 @@
         <div class="opt-text">
           <div class="opt-title">启用随机间隔</div>
           <div class="opt-desc">
-            关掉后各平台会连续执行。测试时可以临时关掉，日常不建议。
+            关掉后同平台的多个账号也会连续执行。只用一个工作区、每个平台一个账号时，
+            这一项本来就不会触发。
           </div>
         </div>
         <div class="opt-ctl">

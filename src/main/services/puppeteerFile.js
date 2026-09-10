@@ -93,6 +93,25 @@ export function createPuppeteerTaskRuntime({ runTask, getPacingConfig }) {
   let activePt = "";
   let activeStartedAt = 0;
   let gapUntil = 0;
+  // 上一个完成的平台。间隔只在「连续两个任务落在同一平台」时才需要
+  let lastFinishedPt = "";
+  // 本批已完成的结果，用于全部结束时汇总
+  let batchResults = [];
+
+  /**
+   * 只发给应用自己的窗口。发布窗口与登录窗口加载的是平台页面，
+   * 不该收到应用内部的通道消息。
+   */
+  const notifyProgress = (payload) => {
+    try {
+      for (const win of BrowserWindow.getAllWindows()) {
+        if (!win || win.isDestroyed()) continue;
+        const url = win.webContents.getURL() || "";
+        if (!/^file:\/\/|^http:\/\/localhost:\d+\//.test(url)) continue;
+        win.webContents.send("publish:progress", payload);
+      }
+    } catch (_) {}
+  };
 
   const clearGapTimer = () => {
     if (gapTimer) {
@@ -134,7 +153,12 @@ export function createPuppeteerTaskRuntime({ runTask, getPacingConfig }) {
     // 下一个平台。若隔了很久才手动点发布，那是一次独立操作，不该干等几分钟。
     const inSameBatch =
       lastFinishedAt && Date.now() - lastFinishedAt <= BATCH_WINDOW_MS;
-    const gap = inSameBatch ? nextGapMs(pacingOf()) : 0;
+    // 只有连续两个任务落在同一平台时才拉开间隔：同一平台的多个账号在几分钟内
+    // 从同一台机器发布，站内能关联得上。不同平台之间互相看不到对方的时间，
+    // 干等换不来任何风控收益，只会让一次日更拖成半小时。
+    const nextPt = (next.data && next.data.pt) || "";
+    const samePlatform = lastFinishedPt && nextPt && lastFinishedPt === nextPt;
+    const gap = inSameBatch && samePlatform ? nextGapMs(pacingOf()) : 0;
     if (gap > 0) {
       console.log(
         `[pacing] 距上一个平台完成后等待 ${formatGap(gap)} 再执行 ${next.data && next.data.pt}`
@@ -175,6 +199,7 @@ export function createPuppeteerTaskRuntime({ runTask, getPacingConfig }) {
           next.userOnFinish();
         }
       } finally {
+        const finishedPt = activePt || (next.data && next.data.pt) || "";
         if (activeTask === runtimeTask) {
           activeTask = null;
           activePt = "";
@@ -182,7 +207,38 @@ export function createPuppeteerTaskRuntime({ runTask, getPacingConfig }) {
         }
         taskBusy = false;
         lastFinishedAt = Date.now();
+        lastFinishedPt = finishedPt;
+
+        // outcomeOfReply 有四态：success / failure / neutral(用户跳过) / unknown。
+        // 不能把后两种当失败报给用户。
+        const outcome = next.outcome || "unknown";
+        batchResults.push({ platform: finishedPt, outcome });
+        const upcoming =
+          (taskQueue[0] && taskQueue[0].data && taskQueue[0].data.pt) || "";
+        notifyProgress({
+          type: "platform-done",
+          platform: finishedPt,
+          outcome,
+          next: upcoming,
+        });
+
         processNextTask();
+
+        // 队列排空即本批结束
+        if (!taskBusy && !taskQueue.length && !pendingDuringGap) {
+          const total = batchResults.length;
+          const count = (o) => batchResults.filter((r) => r.outcome === o).length;
+          const succeeded = count("success");
+          const failed = count("failure");
+          batchResults = [];
+          notifyProgress({
+            type: "batch-done",
+            total,
+            succeeded,
+            failed,
+            other: total - succeeded - failed,
+          });
+        }
       }
     };
     runtimeTask.cancel = (reason) => {
@@ -221,10 +277,11 @@ export function createPuppeteerTaskRuntime({ runTask, getPacingConfig }) {
   };
 
   /** 包一层 transport，从发布回执里读出成败来驱动熔断 */
-  const watchTransport = (transport, data) => ({
+  const watchTransport = (transport, data, item) => ({
     reply(channel, ...args) {
       if (channel === "puppeteerFile-done") {
         const outcome = outcomeOfReply(args[0]);
+        if (item && !item.outcome) item.outcome = outcome;
         if (outcome === "success") {
           breaker.success();
         } else if (outcome === "failure") {
@@ -246,11 +303,9 @@ export function createPuppeteerTaskRuntime({ runTask, getPacingConfig }) {
 
   return {
     enqueueTask(data, transport, userOnFinish) {
-      taskQueue.push({
-        data,
-        transport: watchTransport(transport, data),
-        userOnFinish,
-      });
+      const item = { data, userOnFinish, outcome: "" };
+      item.transport = watchTransport(transport, data, item);
+      taskQueue.push(item);
       processNextTask();
     },
     /** 熔断状态，供界面显示「熔断 0 / 2」 */

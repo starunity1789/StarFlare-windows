@@ -17,7 +17,7 @@
       <div class="chips">
         <el-tag size="small">串行</el-tag>
         <el-tag size="small">
-          随机间隔 {{ pacing.minGapMinutes }}–{{ pacing.maxGapMinutes }} 分钟
+          同平台间隔 {{ pacing.minGapMinutes }}–{{ pacing.maxGapMinutes }} 分钟
         </el-tag>
         <el-tag v-if="pacing.avoidRoundClock" size="small">避开整点</el-tag>
         <el-tag v-if="humanize.enabled" size="small">
@@ -50,7 +50,7 @@
         <template v-if="snapshot.phase === 'gap'">
           <el-tag type="info" size="small">间隔等待</el-tag>
           <span class="run-line">
-            按风控设置等待中，约 {{ formatMs(snapshot.remainMs) }}后开始
+            同平台连发，按风控设置等待 {{ formatMs(snapshot.remainMs) }}后开始
             <strong>{{ snapshot.platform }}</strong>
           </span>
         </template>
