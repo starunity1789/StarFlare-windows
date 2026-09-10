@@ -98,9 +98,15 @@
         <el-form-item label="是否显示自动化发布过程">
           <el-switch
             v-model="thisShow"
+            :disabled="!builtInWindowCount"
             active-text="显示"
             inactive-text="不显示"
           />
+          <div v-if="!builtInWindowCount" class="show-hint">
+            已勾选的账号都走真实浏览器，Chrome 窗口必定可见，这个开关对它们不生效。
+            人机验证、短信验证、封面选择都需要你在窗口里亲自处理。
+            它只对「内置窗口」模式的账号有效（在账号中心逐个设置）。
+          </div>
         </el-form-item>
         <el-form-item v-if="thisShow" label="发布完是否关闭窗口">
           <el-switch
@@ -618,6 +624,21 @@ export default {
   computed: {
     displayFileName() {
       return fileBaseName(this.localFilePath);
+    },
+    /**
+     * 已勾选账号里走「内置窗口」的数量。
+     * 真实浏览器路径是 puppeteerCore.launch({ headless: false })，窗口必定可见，
+     * 从不读 data.show —— 全是真实浏览器时这个开关不生效，不该让用户去拨。
+     */
+    builtInWindowCount() {
+      const ids = new Set(this.checkedPlatformIds || []);
+      let n = 0;
+      for (const group of this.treeData || []) {
+        for (const child of group.children || []) {
+          if (ids.has(child.id) && !child.useRealBrowser) n += 1;
+        }
+      }
+      return n;
     },
     batchStatementOptions() {
       return CREATIVE_STATEMENT_OPTIONS;
@@ -2134,6 +2155,14 @@ export default {
 </script>
 
 <style scoped>
+.show-hint {
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--ink-3);
+  max-width: 60ch;
+  margin-top: 2px;
+}
+
 .file-line {
   margin-bottom: 16px;
   word-break: break-all;
