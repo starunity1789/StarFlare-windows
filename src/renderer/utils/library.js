@@ -121,6 +121,12 @@ export async function listEpisodes(workspaceName) {
 }
 
 /** 读一期的 post.yaml；文件不存在或坏了都返回空白结构，不抛异常 */
+/** 一期的视频文件路径，不存在时返回空串 */
+export function episodeVideoPath(episodeDir) {
+  const full = path.join(episodeDir, VIDEO_FILE);
+  return fs.existsSync(full) ? full : "";
+}
+
 export function readPost(episodeDir) {
   const file = path.join(episodeDir, POST_FILE);
   try {

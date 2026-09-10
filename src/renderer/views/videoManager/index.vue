@@ -19,7 +19,7 @@
       </div>
     </div>
 
-    <LibraryPanel />
+    <LibraryPanel @publish="onLibraryPublish" />
 
     <LocalVideoPublish ref="localPublishRef" @published="loadRecords" />
 
@@ -659,6 +659,22 @@ export default {
         });
       }
       this.loadRecords();
+    },
+    /** 素材库把一期的视频与 post.yaml 交过来，预填进发布对话框 */
+    onLibraryPublish({ filePath, post }) {
+      const platforms = (post && post.platforms) || {};
+      const sph = platforms.sph || {};
+      this.$refs.localPublishRef.openFromLibrary({
+        filePath,
+        form: {
+          // title 是本地留档名，bt1 才是各平台实际使用的标题
+          title: post.title || "",
+          bt1: post.title || "",
+          description: post.desc || "",
+          shortTitle: sph.shortTitle || "",
+          tags: post.tags || [],
+        },
+      });
     },
     async selectVideoFile() {
       const path = await ipcRenderer.invoke("dialog:openVideoFile");

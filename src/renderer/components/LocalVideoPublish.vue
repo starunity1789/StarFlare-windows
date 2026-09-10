@@ -509,6 +509,8 @@ import {
   getAccountProxyDisplay,
   isAccountProxyEnabled,
 } from "../../shared/accountProxy.js";
+import { useWorkspaceStore } from "@/store/workspace";
+import { useAccountsStore } from "@/store/accounts";
 import {
   applyXhsConservativePublishOptions,
   getXhsPlatformStaggerDelayMs,
@@ -770,6 +772,31 @@ export default {
       this.republishTextOtherName = "";
       this.metaVisible = true;
     },
+    /**
+     * 从素材库的一期直接发布：复用 open() 做状态初始化，再用 post.yaml 覆盖表单。
+     * 与 openRepublish 的区别是保留文案确认这一步，不直接跳到平台选择。
+     */
+    openFromLibrary(payload = {}) {
+      const filePath = payload.filePath || "";
+      if (!filePath) {
+        this.$message.warning("这一期还没有视频，先点「选视频」");
+        return false;
+      }
+      this.open(filePath);
+      const form = payload.form || {};
+      this.form = {
+        title: String(form.title || this.form.title || "").trim(),
+        bt1: String(form.bt1 || "").trim(),
+        description: String(form.description || "").trim(),
+        shortTitle: String(form.shortTitle || "").trim(),
+      };
+      // parseBqToTags 只吃字符串：数组经 String() 会变成逗号串，切不出标签
+      this.bqTags = Array.isArray(form.tags)
+        ? form.tags.map((t) => String(t).trim()).filter(Boolean)
+        : parseBqToTags(form.tags);
+      return true;
+    },
+
     openRepublish(payload = {}) {
       const filePath = payload.filePath || "";
       if (!filePath) {
@@ -1286,57 +1313,79 @@ export default {
       this.attrsVisible = false;
     },
 
-    loadAccounts() {
+    async loadAccounts() {
       try {
-        const raw = localStorage.getItem("accountTree");
-        const parsed = raw ? JSON.parse(raw) : {};
-        this.treeData = this.formatAccountTree(parsed);
+        // 原先读 localStorage 里的 accountTree 快照。那份快照的唯一写入方是旧外壳的
+        // permission.js（已随旧外壳移除），新外壳从来不写；而且 localStorage 按 origin
+        // 隔离——开发模式是 http://localhost:9080，打包后是 file://，两边互不相通，
+        // 于是打包版这里永远是空的。改为直接从 store 生成，store 才是账号的事实来源。
+        const wsStore = useWorkspaceStore();
+        const accStore = useAccountsStore();
+        if (!wsStore.loaded) await wsStore.load();
+        if (!accStore.loaded) await accStore.load();
+        this.treeData = wsStore.list
+          .map((w) => ({
+            id: w.id,
+            title: w.name,
+            wsId: w.id,
+            children: accStore.list
+              .filter((a) => a.wsId === w.id)
+              .map((a) => ({
+                id: a.id,
+                pt: a.pt,
+                // wsId 是登录态与 Chrome profile 的身份来源，丢了会拼出 persist::平台
+                wsId: a.wsId,
+                // 登录标记名按工作区当前名拼，所以取 w.name 而非账号里存的旧名
+                phone: w.name,
+                date: a.date,
+                url: a.url,
+                defaultPublishToDraft: Boolean(a.defaultPublishToDraft),
+                useRealBrowser: Boolean(a.useRealBrowser),
+                blblCategory: a.blblCategory || "",
+                proxyDisplay: getAccountProxyDisplay(a.proxy),
+                proxyEnabled: isAccountProxyEnabled(a.proxy),
+                // 登录态优先采信账号中心已检测的结果，同一件事不要两处各判一套
+                loggedIn: this.resolveLoggedIn(accStore, w.name, a),
+              })),
+          }))
+          .filter((g) => g.children.length > 0);
+
+        // 账号中心还没检测过时补一次。读的是本地 session cookie，不发网络请求，
+        // 因此不阻塞对话框，检测完再回填。
+        if (
+          accStore.list.length &&
+          !Object.keys(accStore.loginState || {}).length
+        ) {
+          accStore
+            .checkAllLogins()
+            .then(() => this.refreshTreeLoginState(accStore))
+            .catch(() => {});
+        }
       } catch (e) {
         this.treeData = [];
         console.error("账号树加载失败", e);
       }
     },
 
-    formatAccountTree(rawTree) {
-      return Object.keys(rawTree).map((wsId) => {
-        const node = rawTree[wsId];
-        return {
-          id: wsId,
-          // 分组标题取工作区当前显示名，改名后这里也跟着变
-          title: (node.meta && node.meta.title) || wsId,
-          wsId,
-          children: (node.children || []).map((child) => ({
-            id: child.meta.id,
-            pt: child.meta.pt,
-            // wsId 是登录态与 Chrome profile 的身份来源，丢了会拼出 persist::平台
-            wsId: child.meta.wsId || wsId,
-            phone: String(child.meta.phone || "").split("-")[0],
-            date: child.meta.date,
-            url: child.meta.url,
-            // 透传账号"默认发布到草稿"设置，让 resolveEffectivePublishMode 能识别
-            defaultPublishToDraft: Boolean(child.meta.defaultPublishToDraft),
-            // 透传"使用真实浏览器"设置，让 puppeteerFile 走本地 Chrome 自动化
-            useRealBrowser: Boolean(child.meta.useRealBrowser),
-            // 哔哩哔哩投稿分区，缺省时发布器回退到上游的「影视」
-            blblCategory: child.meta.blblCategory || "",
-            proxyDisplay: getAccountProxyDisplay(child.meta.proxy),
-            proxyEnabled: isAccountProxyEnabled(child.meta.proxy),
-            loggedIn: (() => {
-              const name = `${(node.meta && node.meta.title) || wsId}${
-                child.meta.pt
-              }登录`;
-              if (isAccountLoginFlagSet(name)) return true;
-              const cookies = document.cookie.split(";");
-              for (const c of cookies) {
-                const [key, value] = c.trim().split("=");
-                if (key == name && value == "true") return true;
-              }
-              return false;
-            })(),
-          })),
-        };
-      });
+    /** 账号中心检测过就用它的结果，否则回退到本地登录标记 */
+    resolveLoggedIn(accStore, wsName, account) {
+      const st = (accStore.loginState || {})[
+        buildPartition(account.wsId, account.pt)
+      ];
+      if (st) return Boolean(st.loggedIn);
+      return isAccountLoginFlagSet(`${wsName}${account.pt}登录`);
     },
+
+    refreshTreeLoginState(accStore) {
+      this.treeData = this.treeData.map((group) => ({
+        ...group,
+        children: group.children.map((child) => ({
+          ...child,
+          loggedIn: this.resolveLoggedIn(accStore, group.title, child),
+        })),
+      }));
+    },
+
 
     verifyLogin(parent) {
       const children = parent.children || [];

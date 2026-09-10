@@ -59,9 +59,16 @@
           >
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="230" align="right">
+      <el-table-column label="操作" width="320" align="right">
         <template slot-scope="scope">
-          <el-button size="mini" type="primary" @click="edit(scope.row)"
+          <el-button
+            size="mini"
+            type="primary"
+            :disabled="!scope.row.hasVideo || !scope.row.hasPost"
+            @click="publish(scope.row)"
+            >发布</el-button
+          >
+          <el-button size="mini" @click="edit(scope.row)"
             >编辑文案</el-button
           >
           <el-button size="mini" @click="chooseVideo(scope.row)">选视频</el-button>
@@ -195,6 +202,7 @@ import {
   listEpisodes,
   createEpisode,
   readPost,
+  episodeVideoPath,
   writePost,
   importAsset,
   lastEpisode,
@@ -354,6 +362,27 @@ export default {
       } catch (e) {
         this.$message.error("保存失败：" + e.message);
       }
+    },
+    /**
+     * 把这一期交给发布对话框。素材库只负责攒素材与文案，发布仍走既有的
+     * LocalVideoPublish，避免在已验证的发布链路旁边再开一条。
+     */
+    publish(row) {
+      if (!row.hasVideo) {
+        this.$message.warning("这一期还没有视频，先点「选视频」");
+        return;
+      }
+      if (!row.hasPost) {
+        this.$message.warning("这一期还没有文案，先点「编辑文案」");
+        return;
+      }
+      const post = readPost(row.dir);
+      const filePath = episodeVideoPath(row.dir);
+      if (!filePath) {
+        this.$message.error("找不到 video.mp4，请重新「选视频」");
+        return;
+      }
+      this.$emit("publish", { filePath, post });
     },
     async chooseVideo(row) {
       const file = await ipcRenderer.invoke("dialog:openVideoFile");
