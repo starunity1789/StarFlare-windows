@@ -1,0 +1,216 @@
+# 闪星者 StarFlare — 交接说明
+
+写给接手这个项目的下一个人（或下一个 AI 会话）。读完这份就能直接干活，
+不需要翻聊天记录。
+
+最后更新：2026-09-10，版本 0.12.3，分支 `starflare`。
+
+---
+
+## 1. 这是什么
+
+一个 Windows 桌面工具（Electron + Vue 2 + Element UI），给自媒体作者把
+**一期视频 + 一套文案**发布到多个中文平台：抖音 / 快手 / 哔哩哔哩 / 微信视频号 / 小红书。
+
+fork 自 [MatrixMedia](https://github.com/hanliang97/MatrixMedia)（上游 remote 名为 `upstream`），
+改造后更名为闪星者。所有工作在 `starflare` 分支，已推送到
+`origin` = `starunity1789-bot/StarFlare`。
+
+**上游 `main` 分支不要动**，改造全部落在 `starflare`。
+
+---
+
+## 2. 最重要的一件事：这个项目已经从「自动化」转向「手动」
+
+原项目用 puppeteer 驱动平台页面自动填表、上传、点发布。**这条路已经放弃了。**
+
+放弃的原因不是没做出来，而是做出来之后维护不住：
+
+- 平台页面选择器会失效（哔哩哔哩上传框、创作声明、上传完成状态都栽过）
+- 页面状态会误判（投稿成功不跳转，被判成「发布异常」，再叠加熔断掐停整批）
+- 时序会打架（用户以为卡死就手动点投稿，把脚本正在操作的表单换掉）
+- 每个平台改版一次就要重修一次，用户承担不起这个持续成本
+
+**现在的形态**：软件只做两件自动化真正可靠的事——
+
+1. 用「工作区 × 平台」对应的 Chrome profile 把浏览器开到**正确的账号身份**上
+2. 把这一期的标题 / 短标题 / 标签 / 简介**摊在手边**，供复制
+
+上传和点发布由人完成。这个决定是用户在 2026-09-10 明确拍板的，
+**不要在没有新的、明确的要求下把自动化改回主流程**。
+
+---
+
+## 3. 用户的完整使用流程
+
+1. 账号中心 → 新建工作区（上限 4 个）
+2. 账号中心 → 添加账号 → 打开登录窗口，在独立浏览器里登录各平台
+3. 发布台 → 素材库 → 新建一期（自动继承上一期全部字段）→ 编辑文案 → 选视频
+4. 素材库那一行点「发布」
+5. 「填写发布内容」确认文案 → 下一步
+6. 「账号平台选择」勾选这期要发的平台 → 下一步
+7. **发射台**：点「全部打开」或逐个「打开发布页」，在弹出的 Chrome 里手动上传发布；
+   文案在左栏，可框选 Ctrl+C 或点「复制」
+8. 每个平台发完点「已发布」，全部完成后点「完成并记录」，写入本地发布记录
+
+---
+
+## 4. 关键设计与踩过的坑
+
+### 4.1 账号身份靠 partition 隔离，不能拼错
+
+- Electron session：`persist:<wsId>:<平台>`，见 `src/shared/workspace.js` 的 `buildPartition`
+- 真实 Chrome profile：`<userData>/profiles/<wsId>-<平台缩写>`，见 `chromeProfileDirName`
+
+**踩过的坑**：`wsId` 在传递中丢失会拼出 `persist::抖音`，导致登录态对不上、
+Chrome profile 命名错乱。CLI 曾经用上游旧格式 `persist:<phone><平台>`，
+连到空 session 永远判定未登录（已在 `src/main/cli/index.js` 的
+`applyAccountFromStore` 修复）。
+
+改任何涉及 partition 的代码前，先确认 `wsId` 一路传到底。
+
+### 4.2 数据存放位置（三处，别搞混）
+
+| 内容 | 位置 |
+|---|---|
+| 账号 / 工作区 / 发布记录 / 设置 | `<文档>/MatrixMedia/data/`（见 `src/main/server/utils.js`） |
+| 登录态、Chrome profile | `<userData>/`，即 `%APPDATA%/matrix-video/` |
+| 素材（视频、封面、post.yaml） | 用户自选目录，默认桌面下某个文件夹 |
+
+**`app.name` 必须保持 `matrix-video`**（`src/main/index.js` 里强制设置）。
+它决定 userData 目录名，改了等于换目录，所有登录态、工作区配置、
+Chrome profile 全部失联。要改必须配套写数据迁移。
+
+### 4.3 内置数据服务的令牌
+
+渲染进程通过 `http://127.0.0.1:30088/changeData` 读写数据。上游用 Origin 白名单
+鉴权，但打包后渲染进程跑在 `file://` 上，Chromium 发的 Origin 是字符串 `"null"`，
+白名单必然落空——**打包版所有数据读写都被自家服务 403，界面却提示成功**。
+
+现改为每次运行随机生成的令牌（`src/main/server/apiToken.js`），渲染进程经
+IPC `app:apiToken` 取一次。服务只监听 `127.0.0.1`。
+
+**教训**：凡是「开发模式好用、打包后不好用」的问题，先想 origin / 路径 / 打包资源。
+
+### 4.4 localStorage 按 origin 隔离
+
+发布对话框的账号树曾经读 `localStorage.accountTree`，那份快照的唯一写入方是
+旧外壳的 `permission.js`（已删）。开发模式的 origin 是 `http://localhost:9080`，
+打包后是 `file://`，两边互不相通 —— 打包版账号树恒为空。
+
+现已改为直接从 `store/workspace` + `store/accounts` 生成。
+**不要再用 localStorage 存跨会话的业务数据。**
+
+---
+
+## 5. 代码地图
+
+### 活的（手动流程用到）
+
+```
+src/renderer/components/LaunchPad.vue        发射台（本项目的核心界面）
+src/renderer/components/LibraryPanel.vue     素材库
+src/renderer/components/LocalVideoPublish.vue 发布对话框（前两步）
+src/renderer/views/videoManager/             发布台页面
+src/renderer/views/accounts/                 账号中心
+src/renderer/views/history/                  发布历史
+src/renderer/utils/library.js                素材库文件层（post.yaml 读写）
+src/shared/workspace.js                      工作区模型、partition 拼装
+src/shared/postFile.js                       post.yaml 模型
+src/main/services/ipcMain.js                 IPC，含 launchpad:open
+src/main/server/                             内置数据服务 + 令牌
+```
+
+`launchpad:open` 是发射台的核心：按 wsId + 平台算出 profile 目录，
+`spawn` 一个干净的 Chrome（只传 `--user-data-dir`、`--no-first-run`、
+`--no-default-browser-check`），不做任何页面操作。
+
+### 已不在主流程（保留但不再调用）
+
+```
+src/main/services/puppeteerFile.js           自动化任务运行时、串行队列、看门狗
+src/main/services/upLoad/{dy,ks,blbl,sph,xhs}.js  各平台发布器
+src/main/services/upLoad/chromeAdapter.js    fakeWindow 包装
+src/main/services/{pacing,forensics,humanize/}.js  节奏/熔断、失败现场、拟人化
+src/main/cli/                                CLI 发布
+```
+
+这些代码是好的、也有测试，只是不再被界面调用。**先别删** ——
+万一将来要恢复部分自动化，它们是现成的。但也**不要因为它们存在就默认它们能用**：
+平台页面一直在变，这些选择器很可能已经失效。
+
+### 已删除
+
+`风控设置`页、`发布队列`页、常驻状态条、批量创作声明、
+旧外壳的 Navbar/Sidebar/accountManager/permission store。
+
+---
+
+## 6. 构建、测试、发版
+
+```bash
+yarn install
+yarn dev          # 开发模式
+yarn build        # 打包，产物在 build/StarFlare-<version>-win-x64.exe
+```
+
+打包前**必须关掉正在运行的应用**，否则 `build/win-unpacked` 被占用，
+报 `EPERM: unlink d3dcompiler_47.dll`。
+
+### 测试
+
+```bash
+yarn test:publish-queue        # 串行队列：顺序、看门狗、间隔、事件
+yarn test:publish-outcome      # 发布成败判定
+yarn test:blbl-upload-input    # 哔哩哔哩上传输入框选择规则
+yarn test:humanize-page-proxy  # 拟人化 Proxy 的私有字段回归
+```
+
+`test:publish-article-args` 与 `test:puppeteer-cancel` **在本次改造前就是失败的**，
+不是新引入的问题，与手动流程无关。
+
+### 两条硬规矩（用户明确要求）
+
+1. **每次改动后推送到 GitHub**，不要只在本地攒着
+2. **打包前提升版本号**（如 0.12.3 → 0.12.4），不要用同一版本号重复出包
+
+第 2 条是有代价换来的：此前连续多轮改动都打成同名安装包，用户反复装错版本、
+拿旧包测新功能，浪费了大量时间排查「已经修好的问题为什么还在」。
+标题栏显示的 `v0.12.x` 是他分辨装没装对的唯一凭据。
+
+提交信息用中文「更新声明」风格，见 `CLAUDE.md`。
+
+---
+
+## 7. 已知问题与未做的事
+
+### 已知问题
+
+- **IPv6 在这台机器上无默认路由**。失败很快（0–2ms），代价小，但确实是个错配。
+- 平台后台页面本身很重（抖音、哔哩哔哩创作中心几 MB JS），首字节 0.4–1.4 秒。
+  发射台的「全部打开」就是为了让这些等待叠在一起。
+- 每个平台一个独立 Chrome 实例，开 4 个平台就是 4 个浏览器，内存占用不低。
+  这是账号隔离的必然代价。
+
+### 没做的
+
+- **封面**：仍需在各平台页面手动上传。原计划的 Canvas 三比例裁剪（把封面按
+  各平台比例裁好、直接带上去）没有做。这是手动流程里最值得补的一块。
+- **预检**：发布前检查必填项（视频号短标题、B站分区）没有做。
+- 定时发布、数据回查等上游功能未验证过是否还能用。
+
+### 风险提示（用户已知悉）
+
+手动发布消除了「自动化被识别」这一整类特征，但以下三条不受影响：
+同一 IP 多账号、同平台多账号的发布节奏、跨账号的重复内容。
+这些取决于使用习惯，不是软件能解决的。
+
+---
+
+## 8. 与用户协作的注意事项
+
+- 用户是 UI 设计师，对界面一致性和对比度敏感。深色主题的 token 在
+  `src/renderer/styles/theme.scss`，Element 组件的白底覆盖在 `element-dark.scss`。
+- 用户明确要求过：**先设计、先讨论，拿不准就问，不要直接写代码**。
+- 交付前请自己验证。这个项目栽过好几次「改完没验证就交付，用户拿去用才发现是坏的」，
+  代价很大。能写自动化测试的就写，写不了的就自己把应用跑起来点一遍。
