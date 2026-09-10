@@ -173,7 +173,15 @@ async function main() {
     const logA = [];
     const rtA = createPuppeteerTaskRuntime({
       runTask: makeRunner(logA),
-      getPacingConfig: () => ({ enabled: true, minGapMs: 400, maxGapMs: 400 }),
+      getPacingConfig: () => ({
+        enabled: true,
+        minGapMs: 400,
+        maxGapMs: 400,
+        // 不关掉的话会继承 DEFAULT_PACING 的 avoidRoundClock: true，
+        // 于是在整点/半点前后 90 秒内跑这个测试，间隔会被推到 3 分钟以上，
+        // 远超这里 1200ms 的等待预算 —— 测试就变成「看几点跑」才通过
+        avoidRoundClock: false,
+      }),
     });
     enqueue(rtA, { pt: "抖音" });
     enqueue(rtA, { pt: "小红书" });
@@ -187,7 +195,15 @@ async function main() {
     const logB = [];
     const rtB = createPuppeteerTaskRuntime({
       runTask: makeRunner(logB),
-      getPacingConfig: () => ({ enabled: true, minGapMs: 400, maxGapMs: 400 }),
+      getPacingConfig: () => ({
+        enabled: true,
+        minGapMs: 400,
+        maxGapMs: 400,
+        // 不关掉的话会继承 DEFAULT_PACING 的 avoidRoundClock: true，
+        // 于是在整点/半点前后 90 秒内跑这个测试，间隔会被推到 3 分钟以上，
+        // 远超这里 1200ms 的等待预算 —— 测试就变成「看几点跑」才通过
+        avoidRoundClock: false,
+      }),
     });
     enqueue(rtB, { pt: "抖音", wsId: "ws1" });
     enqueue(rtB, { pt: "抖音", wsId: "ws2" });

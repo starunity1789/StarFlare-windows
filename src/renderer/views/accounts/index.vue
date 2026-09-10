@@ -4,14 +4,12 @@
       <div>
         <h1 class="page-title">账号中心</h1>
         <p class="page-desc">
-          工作区在这里增删改名。每个「工作区 × 平台」一个独立浏览器身份，
-          互不共享 Cookie 与缓存。
+          工作区在这里增删改名。每个「工作区 × 平台」一个独立的真实 Chrome 身份，
+          互不共享 Cookie 与缓存。登录和发布用的是同一个浏览器，
+          登没登录以那个浏览器里看到的为准。
         </p>
       </div>
       <div class="header-actions">
-        <el-button size="small" :loading="checking" @click="checkAll">
-          检测全部登录态
-        </el-button>
         <el-button type="primary" size="small" @click="openAdd">
           添加账号
         </el-button>
@@ -110,20 +108,6 @@
             <span class="pt-name">{{ s.row.pt }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="登录状态" width="140">
-          <template slot-scope="s">
-            <el-tag v-if="stateOf(s.row) === null" size="mini" type="info">未检测</el-tag>
-            <el-tag v-else-if="stateOf(s.row).loggedIn" size="mini" type="success"
-              >已登录</el-tag
-            >
-            <el-tag v-else size="mini" type="danger">已掉线</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="Cookie 预计有效" width="140">
-          <template slot-scope="s">
-            <span class="mono">{{ expiryText(s.row) }}</span>
-          </template>
-        </el-table-column>
         <el-table-column label="浏览器身份" min-width="180">
           <template slot-scope="s">
             <code class="mono small">{{ profileOf(s.row) }}</code>
@@ -131,10 +115,6 @@
         </el-table-column>
         <el-table-column label="发布设置" width="200">
           <template slot-scope="s">
-            <el-tag v-if="s.row.useRealBrowser" size="mini" type="success"
-              >真实浏览器</el-tag
-            >
-            <el-tag v-else size="mini" type="info">内置窗口</el-tag>
             <el-tag v-if="s.row.defaultPublishToDraft" size="mini" type="warning"
               >默认草稿</el-tag
             >
@@ -146,7 +126,7 @@
         <el-table-column label="操作" width="230" align="right">
           <template slot-scope="s">
             <div class="row-actions">
-              <el-button size="mini" @click="openLogin(s.row)">登录窗口</el-button>
+              <el-button size="mini" @click="openLogin(s.row)">打开浏览器登录</el-button>
               <el-button size="mini" type="primary" @click="openSettings(s.row)"
                 >设置</el-button
               >
@@ -188,7 +168,8 @@
         </el-form-item>
       </el-form>
       <p class="muted">
-        新增后先打开登录窗口扫码。部分平台首次进上传页会有新手引导，需要手动关掉。
+        新增后点「打开浏览器登录」，在弹出的 Chrome 里扫码。
+        部分平台首次进上传页会有新手引导，需要手动关掉。
       </p>
       <template #footer>
         <el-button @click="showAdd = false">取消</el-button>
@@ -220,7 +201,6 @@ export default {
   data() {
     return {
       maxWorkspaces: MAX_WORKSPACES,
-      checking: false,
       editingId: "",
       editingName: "",
       newWsName: "",
@@ -259,26 +239,8 @@ export default {
     countOf(wsId) {
       return this.accountsStore.list.filter((a) => a.wsId === wsId).length;
     },
-    stateOf(row) {
-      return this.accountsStore.stateOf(row);
-    },
     profileOf(row) {
       return chromeProfileDirName(row.wsId, row.pt);
-    },
-    expiryText(row) {
-      const st = this.stateOf(row);
-      if (!st || !st.loggedIn) return "—";
-      if (!st.expiresAt) return "会话级";
-      const days = Math.round((st.expiresAt - Date.now()) / 86400000);
-      return days <= 0 ? "即将过期" : `${days} 天`;
-    },
-    async checkAll() {
-      this.checking = true;
-      try {
-        await this.accountsStore.checkAllLogins();
-      } finally {
-        this.checking = false;
-      }
     },
     startRename(w) {
       this.editingId = w.id;

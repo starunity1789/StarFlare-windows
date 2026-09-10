@@ -3,7 +3,7 @@
 写给接手这个项目的下一个人（或下一个 AI 会话）。读完这份就能直接干活，
 不需要翻聊天记录。
 
-最后更新：2026-09-10，版本 0.12.6，分支 `starflare`。
+最后更新：2026-09-10，版本 0.12.7，分支 `starflare`。
 
 ---
 
@@ -114,7 +114,31 @@ IPC `app:apiToken` 取一次。服务只监听 `127.0.0.1`。
 - **只改大小写不是撞名**。Windows 不区分大小写，`existsSync` 会命中自己，
   得用 `realpathSync.native` 认出来，否则 `abc` → `ABC` 会变成 `ABC (2)`。
 
-### 4.5 自动更新必须指向自己的仓库
+### 4.5 登录和发布必须用同一个真实 Chrome
+
+登录曾经走 Electron 的 BrowserWindow，并把 UA 伪装成 `Chrome/138`。两个问题：
+
+1. **伪装是漏的**。`setUserAgent` 改不到 Client Hints —— `navigator.userAgentData`
+   和 `Sec-CH-UA` 请求头照样报 Electron 自己的内核版本（Electron 24 = Chromium 112）。
+   同一个会话里 UA 字符串说 138、Client Hints 说 112，自相矛盾。小红书是五个平台
+   里指纹查得最狠的，这种矛盾一测一个准。视频号那份更夸张，伪装成 `Chrome/86`。
+2. **登录态根本没用上**。Electron 登录态存在 `persist:<wsId>:<平台>`，而发射台开的
+   是真实 Chrome 的 `profiles/<wsId>-<缩写>`，**两套互不相通**，没有任何代码把前者
+   同步给后者。用户在登录窗里登录了，发射台弹出的浏览器里依然未登录，得再登一次。
+
+现在登录也走 `launchpad:open`，和发射台同一个 profile：同一个浏览器、同一份指纹、
+一份登录态。Electron 不再碰任何平台页面。
+
+**连带的取舍**：账号中心原来的「登录状态」「Cookie 预计有效」两列和「检测全部登录态」
+按钮读的是 Electron session 的 cookie（`getCookie.js`）。登录搬走之后它们只会一律
+显示「已掉线」，所以一并删掉了 —— 登没登录以浏览器里看到的为准。真实 Chrome 的
+cookie 在 profile 的 SQLite 里且被 DPAPI 加密，应用读不了，这是这个方案的代价。
+
+另外「发布设置」列里那个 `useRealBrowser` 标签（显示「真实浏览器 / 内置窗口」）也
+删了：它是自动化时代控制发布方式的开关，手动流程下不起任何作用，却因为写着「真实
+浏览器」而让人误以为登录已经走真实 Chrome 了。
+
+### 4.6 自动更新必须指向自己的仓库
 
 **fork 一个带自动更新的应用，最容易漏掉的就是这条。**
 
@@ -144,7 +168,7 @@ IPC `app:apiToken` 取一次。服务只监听 `127.0.0.1`。
 这是安全的失败方向。**要发版就在 GitHub 上建 Release，资产名保持
 `StarFlare-<版本>-win-x64.exe`**，`pickReleaseInstaller` 按这个后缀匹配。
 
-### 4.6 localStorage 按 origin 隔离
+### 4.7 localStorage 按 origin 隔离
 
 发布对话框的账号树曾经读 `localStorage.accountTree`，那份快照的唯一写入方是
 旧外壳的 `permission.js`（已删）。开发模式的 origin 是 `http://localhost:9080`，
@@ -217,6 +241,7 @@ yarn test:publish-outcome      # 发布成败判定
 yarn test:blbl-upload-input    # 哔哩哔哩上传输入框选择规则
 yarn test:chrome-launch-probe  # 发射台启动判定（Chrome 到底有没有起来）
 yarn test:episode-title        # 素材库标题真源与文件夹改名的边界
+yarn test:open-login-window    # 登录走真实 Chrome，以及 wsId 的来源
 yarn test:humanize-page-proxy  # 拟人化 Proxy 的私有字段回归
 ```
 

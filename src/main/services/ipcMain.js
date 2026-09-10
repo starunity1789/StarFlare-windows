@@ -360,11 +360,19 @@ export default {
     ipcMain.handle("app:apiToken", () => getApiToken());
 
     /**
-     * 发射台：用「工作区 × 平台」对应的 Chrome profile 打开该平台的发布页。
+     * 用「工作区 × 平台」对应的 Chrome profile 打开该平台的某个页面。
      *
-     * 手动发布流程的核心一步。这里只负责把浏览器开到正确的身份上，不做任何
-     * 页面操作——正是页面操作（选择器、时序、状态判定）带来了绝大多数故障。
-     * profile 必须对，否则会用错账号发布。
+     * 两个入口共用这一条：
+     *   - 发射台 → 发布页（`ptConfig[平台].upload`）
+     *   - 账号中心「打开浏览器登录」→ 平台首页（`ptConfig[平台].index`）
+     *
+     * 登录和发布走同一个 profile，才有同一份指纹、同一份登录态。早先登录走的是
+     * Electron 窗口 + 伪装 UA，既跟这里的登录态不通，又因为 Client Hints 改不掉
+     * 而露出自相矛盾的指纹——见 `openLoginWindow.js` 的注释。
+     *
+     * 这里只负责把浏览器开到正确的身份上，不做任何页面操作——正是页面操作
+     * （选择器、时序、状态判定）带来了绝大多数故障。
+     * profile 必须对，否则会用错账号。
      */
     ipcMain.handle("launchpad:open", async (_event, args = {}) => {
       const wsId = String(args.wsId || "").trim();
