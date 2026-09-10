@@ -29,6 +29,22 @@ const WAIT_BLBL_UPLOAD_MS = 25 * 60 * 1000;
  * （同期 `.bcc-upload` 也失效了）。这里不再盲等：每 30 秒把页面上能找到的
  * 上传状态文本打进日志，超时再存一份现场，好让下一次能直接改对选择器。
  */
+/**
+ * 把当前步骤报给界面。
+ *
+ * 此前发布过程对用户完全不可见，分不清「正在填表」和「已经卡死」，
+ * 于是用户会自己去点投稿——而手动投稿会把脚本正在操作的表单换掉，
+ * 反过来让脚本卡到超时。让它出声，比让它跑得快更重要。
+ */
+function reportStep(event, data, step) {
+  console.log(`[blbl] ${step}`);
+  try {
+    if (event && typeof event.reply === "function") {
+      event.reply("puppeteerFile-progress", { ...data, step });
+    }
+  } catch (_) {}
+}
+
 async function waitForBlblUpload(page) {
   const started = Date.now();
   let lastLogged = 0;
@@ -163,7 +179,7 @@ async function handleBlblCover(page) {
   }
 }
 
-async function selectBlblCreativeStatement(page, data) {
+async function selectBlblCreativeStatement(page, data, event) {
   const value = data.data && data.data.creativeStatement;
   console.log("[blbl] creativeStatement 值 =", value);
   // 注意：「无标注」对应 B 站「内容无需标注」，也必须主动点选，不能跳过
@@ -184,9 +200,11 @@ async function selectBlblCreativeStatement(page, data) {
     return;
   }
   await trigger.click({ delay: 200 });
+  // 纯交互元素，点开就该立刻出现。原先沿用 5 分钟的通用上限，一旦这一步出问题
+  // （比如用户手动投稿把表单换掉了），就要干等 5 分钟才报错。
   await page.waitForSelector(".statement-content .bcc-select-list-wrap", {
     visible: true,
-    timeout: WAIT_SELECTOR_APPEAR_MS,
+    timeout: 30 * 1000,
   });
 
   const picked = await page.evaluate(
@@ -280,6 +298,7 @@ export default async function (page, data, window, event) {
     console.error("文件上传失败:", err);
   }
 
+  reportStep(event, data, "正在填写标题");
   try {
     const selector = '.input-instance input[placeholder="请输入稿件标题"]';
     await page.waitForSelector(selector, { timeout: WAIT_SELECTOR_APPEAR_MS });
@@ -292,8 +311,9 @@ export default async function (page, data, window, event) {
   }
 
   // 标题输入完后立即选择创作声明（必须声明）
+  reportStep(event, data, "正在选择创作声明");
   try {
-    await selectBlblCreativeStatement(page, data);
+    await selectBlblCreativeStatement(page, data, event);
   } catch (e) {
     console.warn("哔哩哔哩创作声明选择未完成:", e?.message || e);
   }
@@ -303,7 +323,7 @@ export default async function (page, data, window, event) {
     // 改为读取账号级设置，缺省时才回退到上游行为。
     const category =
       String(data.blblCategory || "").trim() || DEFAULT_BLBL_CATEGORY;
-    console.log(`[blbl] 投稿分区 = ${category}`);
+    reportStep(event, data, `正在选择投稿分区：${category}`);
     const selector = ".video-human-type .select-container";
     await page.waitForSelector(selector, { timeout: WAIT_SELECTOR_APPEAR_MS });
     const input = await page.$(selector);
@@ -337,6 +357,7 @@ export default async function (page, data, window, event) {
     console.error("❌ 输入简介失败", e);
   }
   try {
+    reportStep(event, data, "正在填写标签");
     const tag = normalizeVideoTags(data.data.tags);
     const selector = ".tag-container .input-instance input";
     await page.waitForSelector(selector, { timeout: WAIT_SELECTOR_APPEAR_MS });
@@ -354,6 +375,7 @@ export default async function (page, data, window, event) {
     console.error("❌ 输入标签失败", e);
   }
 
+  reportStep(event, data, "等待视频上传完成");
   const uploadConfirmed = await waitForBlblUpload(page);
   if (!uploadConfirmed) {
     console.warn(
@@ -367,6 +389,7 @@ export default async function (page, data, window, event) {
     }).catch(() => {});
   }
 
+  reportStep(event, data, "正在设置封面");
   await handleBlblCover(page);
 
   try {
@@ -381,6 +404,7 @@ export default async function (page, data, window, event) {
       timeout: WAIT_SELECTOR_APPEAR_MS,
     });
     const urlBefore = readPageUrl(page);
+    reportStep(event, data, isDraftMode ? "正在保存草稿" : "正在点击投稿");
     if (isDraftMode) {
       await page.click(".submit-draft", { delay: 200 });
     } else {

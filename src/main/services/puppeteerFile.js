@@ -96,6 +96,8 @@ export function createPuppeteerTaskRuntime({ runTask, getPacingConfig }) {
   let gapUntil = 0;
   // 上一个完成的平台。间隔只在「连续两个任务落在同一平台」时才需要
   let lastFinishedPt = "";
+  // 当前平台正在做的动作，供队列页显示
+  let activeStep = "";
   // 本批已完成的结果，用于全部结束时汇总
   let batchResults = [];
 
@@ -252,6 +254,7 @@ export function createPuppeteerTaskRuntime({ runTask, getPacingConfig }) {
     activeTask = runtimeTask;
     activePt = (next.data && next.data.pt) || "";
     activeStartedAt = Date.now();
+    activeStep = "";
 
     watchdog = setTimeout(() => {
       watchdog = null;
@@ -280,6 +283,17 @@ export function createPuppeteerTaskRuntime({ runTask, getPacingConfig }) {
   /** 包一层 transport，从发布回执里读出成败来驱动熔断 */
   const watchTransport = (transport, data, item) => ({
     reply(channel, ...args) {
+      // 发布器上报的步骤进度：转成应用内通道，让「发布队列」页能显示当前动作
+      if (channel === "puppeteerFile-progress") {
+        const payload = args[0] || {};
+        activeStep = payload.step || payload.message || "";
+        notifyProgress({
+          type: "step",
+          platform: payload.pt || "",
+          step: activeStep,
+          awaitingHuman: !!payload.awaitingHuman,
+        });
+      }
       if (channel === "puppeteerFile-done") {
         const outcome = outcomeOfReply(args[0]);
         if (item && !item.outcome) item.outcome = outcome;
@@ -367,6 +381,7 @@ export function createPuppeteerTaskRuntime({ runTask, getPacingConfig }) {
         return {
           phase: "running",
           platform: activePt,
+          step: activeStep,
           elapsedMs: Date.now() - activeStartedAt,
           watchdogMs: TASK_WATCHDOG_MS,
         };

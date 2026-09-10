@@ -49,6 +49,20 @@ if (!process.env.IS_WEB) {
 
   // 串行发布的进度提示。挂在这里而不是发布页：切到别的页面也要能收到。
   ipcRenderer.on("publish:progress", (_e, payload = {}) => {
+    if (payload.type === "step") {
+      // 普通步骤只在「发布队列」页显示，不打扰；需要人工介入的必须弹出来
+      if (payload.awaitingHuman) {
+        Vue.prototype.$notify({
+          title: "需要你操作",
+          message: `${payload.platform || "发布"}：${
+            payload.step || "请在浏览器窗口中完成验证"
+          }`,
+          type: "warning",
+          duration: 0,
+        });
+      }
+      return;
+    }
     if (payload.type === "platform-done") {
       const name = payload.platform || "该平台";
       const kind =

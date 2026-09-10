@@ -57,8 +57,11 @@
         <template v-else-if="snapshot.phase === 'running'">
           <el-tag type="warning" size="small">进行中</el-tag>
           <span class="run-line">
-            正在执行 <strong>{{ snapshot.platform }}</strong>，已运行
-            {{ formatMs(snapshot.elapsedMs) }}
+            正在执行 <strong>{{ snapshot.platform }}</strong>
+            <template v-if="snapshot.step">
+              · <span class="step-text">{{ snapshot.step }}</span>
+            </template>
+            ，已运行 {{ formatMs(snapshot.elapsedMs) }}
             <span class="muted">
               （超过 {{ Math.round((snapshot.watchdogMs || 0) / 60000) }}
               分钟无回执会自动跳过，不会卡住后面的平台）
@@ -155,6 +158,9 @@ export default {
 
 <style lang="scss" scoped>
 /* 同上 */
+.step-text {
+  color: var(--flare);
+}
 .run-line {
   font-size: 13px;
   line-height: 1.7;
