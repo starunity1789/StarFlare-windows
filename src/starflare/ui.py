@@ -1,0 +1,159 @@
+"""一组小控件，把 theme.py 里的样式包成好用的积木。
+
+写在这里是为了让 app.py 只关心流程，不关心像素。
+"""
+
+from __future__ import annotations
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLayout,
+    QPushButton,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
+)
+
+from . import theme
+
+
+def text(content: str, role: str = "body", *, wrap: bool = False) -> QLabel:
+    w = QLabel(content)
+    w.setProperty("role", role)
+    if wrap:
+        w.setWordWrap(True)
+    return w
+
+
+def chip(content: str, kind: str = "plain") -> QLabel:
+    w = QLabel(content)
+    w.setProperty("chip", kind)
+    w.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+    return w
+
+
+def button(content: str, kind: str = "") -> QPushButton:
+    w = QPushButton(content)
+    if kind:
+        w.setProperty("kind", kind)
+    w.setCursor(Qt.CursorShape.PointingHandCursor)
+    return w
+
+
+def toggle(content: str, kind: str, checked: bool = False) -> QPushButton:
+    w = button(content, kind)
+    w.setCheckable(True)
+    w.setChecked(checked)
+    return w
+
+
+def card(*, accent: str = "", hoverable: bool = False, empty: bool = False) -> QFrame:
+    """一张卡片。accent 会画成左边一条竖色条。"""
+    f = QFrame()
+    f.setProperty("card", "empty" if empty else "true")
+    if hoverable:
+        f.setProperty("hoverable", "true")
+    if accent:
+        # QLabel 也是 QFrame 的子类，选择器不加 ID 的话，卡片里的小标签会
+        # 一起长出一条左边框。
+        f.setObjectName("accentCard")
+        f.setStyleSheet(
+            "QFrame#accentCard { border-left: 4px solid " + accent + "; }"
+        )
+    layout = QVBoxLayout(f)
+    layout.setContentsMargins(theme.S4, theme.S3, theme.S4, theme.S3)
+    layout.setSpacing(theme.S2)
+    return f
+
+
+def rows(layout: QLayout) -> QWidget:
+    """把一个 layout 装进 widget，方便丢进别的 layout。"""
+    w = QWidget()
+    w.setLayout(layout)
+    return w
+
+
+def hbox(*items, spacing: int = theme.S2, stretch_at: int | None = None) -> QWidget:
+    layout = QHBoxLayout()
+    layout.setContentsMargins(0, 0, 0, 0)
+    layout.setSpacing(spacing)
+    for i, item in enumerate(items):
+        if stretch_at == i:
+            layout.addStretch(1)
+        if isinstance(item, QLayout):
+            layout.addLayout(item)
+        elif item is not None:
+            layout.addWidget(item)
+    if stretch_at == len(items):
+        layout.addStretch(1)
+    return rows(layout)
+
+
+def chip_row(*chips, spacing: int = theme.S2) -> QWidget:
+    layout = QHBoxLayout()
+    layout.setContentsMargins(0, 0, 0, 0)
+    layout.setSpacing(spacing)
+    for c in chips:
+        if c is not None:
+            layout.addWidget(c)
+    layout.addStretch(1)
+    return rows(layout)
+
+
+def separator() -> QFrame:
+    f = QFrame()
+    f.setProperty("sep", "true")
+    f.setFixedHeight(1)
+    return f
+
+
+def header(
+    workspace_name: str,
+    profile_label: str,
+    accent: str,
+    on_back=None,
+    back_text: str = "返回",
+) -> QWidget:
+    """顶部的工作区横幅。
+
+    整个软件最重要的一块像素：它回答"我现在在哪个工作区、等下会用哪个
+    Chrome 账号"。所以它用满色、占满宽度、每一屏都在。
+    """
+    bar = QFrame()
+    bar.setStyleSheet("QFrame { background: " + accent + "; border: none; }")
+    layout = QHBoxLayout(bar)
+    layout.setContentsMargins(theme.S4, theme.S3, theme.S4, theme.S3)
+    layout.setSpacing(theme.S3)
+
+    if on_back:
+        back = QPushButton("←  " + back_text)
+        back.setCursor(Qt.CursorShape.PointingHandCursor)
+        back.setStyleSheet(
+            "QPushButton { background: rgba(255,255,255,0.16); border: none;"
+            " border-radius: 7px; padding: 6px 12px; color: #ffffff; font-size: 12px; }"
+            "QPushButton:hover { background: rgba(255,255,255,0.28); }"
+        )
+        back.clicked.connect(on_back)
+        layout.addWidget(back)
+
+    name = QLabel(workspace_name)
+    name.setStyleSheet(
+        "color: #ffffff; font-size: 16px; font-weight: 600; background: transparent;"
+    )
+    layout.addWidget(name)
+
+    tag = QLabel("Chrome　" + profile_label)
+    tag.setStyleSheet(
+        "background: rgba(255,255,255,0.18); color: #ffffff; border-radius: 11px;"
+        " padding: 4px 11px; font-size: 12px;"
+    )
+    layout.addWidget(tag)
+    layout.addStretch(1)
+    return bar
+
+
+def field_label(content: str) -> QLabel:
+    return text(content, "field")
