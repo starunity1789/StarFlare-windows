@@ -1062,7 +1062,45 @@ class MainWindow(QMainWindow):
         self.show_workspace(ws["id"])
 
 
+def selftest() -> int:
+    """打包后用来确认 exe 真的能起来，而不是双击了没反应。
+
+    只建窗口、渲染一帧、检查图标和几个关键部件，不写任何数据文件。
+    """
+    # 打包后是无控制台程序，输出被重定向到文件，默认按系统 ANSI 编码写，
+    # 中文会直接抛 UnicodeEncodeError，自检就"失败"在一句 print 上。
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
+    app = QApplication(sys.argv)
+    app.setApplicationName("闪星者")
+
+    icon = theme.app_icon()
+    if icon.isNull():
+        print("自检失败：图标没打进来")
+        return 1
+
+    window = MainWindow()
+    window.resize(1200, 800)
+    window.show()
+    app.processEvents()
+
+    if window.windowTitle() != "闪星者":
+        print("自检失败：窗口标题是", window.windowTitle())
+        return 1
+    if chrome.find_chrome() is None:
+        print("提醒：这台机器上没找到 chrome.exe，程序能开但打不开平台网页")
+
+    print("自检通过：窗口能建、图标在、数据能读（工作区 %d 个）"
+          % len(window.data["workspaces"]))
+    return 0
+
+
 def main() -> int:
+    if "--selftest" in sys.argv[1:]:
+        return selftest()
+
     app = QApplication(sys.argv)
     app.setApplicationName("闪星者")
     app.setWindowIcon(theme.app_icon())

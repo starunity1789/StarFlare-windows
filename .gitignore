@@ -3,5 +3,8 @@ __pycache__/
 .venv/
 dist/
 build/
-*.spec
+# PyInstaller 在项目根目录随手生成的 spec 不要，但 packaging/ 里那份是
+# 手写的打包配置，必须提交。
+/*.spec
 .pytest_cache/
+release/

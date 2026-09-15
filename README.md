@@ -72,8 +72,9 @@ dnsapi/urlmon    : 未加载
 - `ws2_32.dll`（Windows 套接字基础库）**会被加载**，它由 Qt6Core 和 Windows 运行时
   自己拉进来，几乎每个 Windows 图形程序都有。本软件的代码没有任何东西用它——
   证据是上面的连接数为 0。要连它都不加载就得换掉 Qt，不现实。
-- PySide6 的发行包里**带着 `Qt6Network.dll` 这个文件**，是官方包的一部分，删不掉。
-  但它从未被加载，因为代码里没有 `from PySide6.QtNetwork import ...`。
+- 从源码跑的时候，PySide6 的发行包里**躺着一个 `Qt6Network.dll`**，是官方包的一部分，
+  装了 PySide6 就有。它从未被加载，因为代码里没有 `from PySide6.QtNetwork import ...`。
+  **打包版把它连同所有网络库一起删掉了**，成品里根本不存在这个文件——见下面「打包」一节。
 
 源码里出现的网址只有那 5 个平台首页，唯一去向是当作命令行参数交给 `chrome.exe`。
 
@@ -120,6 +121,40 @@ powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 uv sync
 uv run starflare
 ```
+
+## 打包
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1     # 免安装版
+powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1   # 安装版
+```
+
+第一条输出 `dist\StarFlare\`（约 83 MB），第二条输出 `release\闪星者-安装版-2.0.0.exe`
+（约 24 MB）。安装版装在用户目录，不需要管理员权限，卸载不会删除 `%APPDATA%\StarFlare`。
+
+打包脚本会做两件事，任一不过就中止，不会给你一个坏包：
+
+1. **复查安装包里有没有网络库**。打包配置把这些全部排除掉了，成品里根本不存在这些文件：
+
+   | 排除的东西 | 说明 |
+   |---|---|
+   | `Qt6Network.dll` | Qt 的网络模块 |
+   | `Qt6WebSockets` / `WebChannel` / `WebEngine` | 各种网络通道 |
+   | `Qt6Bluetooth` / `Nfc` / `SerialPort` / `Positioning` | 其它对外通信 |
+   | `plugins/tls`、`plugins/networkinformation` | Qt 的 TLS 后端和联网状态探测 |
+   | `_socket.pyd`、`_ssl.pyd` | Python 的套接字和 TLS 扩展 |
+   | `_hashlib.pyd`、`libcrypto-3-x64.dll` | OpenSSL（只做哈希，用不到就不留） |
+
+   成品里剩下的 Qt 库只有 `Qt6Core`、`Qt6Gui`、`Qt6Widgets`、`Qt6Svg`、`Qt6OpenGL`、
+   `Qt6VirtualKeyboard`。
+
+2. **跑一遍自检**（`StarFlare.exe --selftest`）：建窗口、渲染一帧、确认图标打进去了、
+   确认存档能读。程序是无控制台的窗口程序，双击没反应时看不到任何报错，所以这一步
+   必须自动做。
+
+打包版实测：TCP 连接数 0、UDP 端点数 0，没有加载 `Qt6Network`、`_socket.pyd`、
+`libcrypto`。仍会加载 `ws2_32.dll`——Windows 和 Qt 运行时自己拉的，换掉 Qt 才能避免，
+理由同上。
 
 ## 平台入口
 

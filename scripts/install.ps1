@@ -1,4 +1,4 @@
-# 安装闪星者的运行环境。右键「使用 PowerShell 运行」，或在终端里执行：
+﻿# 安装闪星者的运行环境。右键「使用 PowerShell 运行」，或在终端里执行：
 #   powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path $PSScriptRoot -Parent)
