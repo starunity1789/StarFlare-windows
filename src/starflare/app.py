@@ -197,7 +197,9 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("闪星者")
         self.resize(1200, 820)
-        self.setMinimumSize(920, 620)
+        # 最小尺寸卡在这里，是为了发布工作台上五个平台全选时右边那列也不出
+        # 滚动条。窗口再小就只能滚了，所以不允许更小。
+        self.setMinimumSize(1040, 700)
 
         self.data = store.load()
         self.ws_id: str | None = None
@@ -949,7 +951,7 @@ class MainWindow(QMainWindow):
         panel = QWidget()
         col = QVBoxLayout(panel)
         col.setContentsMargins(0, 0, 0, 0)
-        col.setSpacing(theme.S3)
+        col.setSpacing(theme.S2)
 
         col.addWidget(ui.text("平台入口", "title"))
         col.addWidget(
@@ -967,9 +969,8 @@ class MainWindow(QMainWindow):
         note = ui.card()
         note.layout().addWidget(
             ui.text(
-                "打开网页后先核对右上角的头像和账号名，确认是这个工作区对应的账号，"
-                "再选文件、粘贴文案、点发布。「已发布」是你自己的标记，"
-                "软件不会去平台检测，也不判断发布是否成功。",
+                "打开网页后先核对右上角的头像和账号名，确认是这个工作区对应的账号。"
+                "「已发布」是你自己的标记，软件不去平台检测，也不判断发布是否成功。",
                 "muted",
                 wrap=True,
             )
@@ -1011,8 +1012,9 @@ class MainWindow(QMainWindow):
 
         mark.toggled.connect(flip)
 
-        layout.addWidget(ui.hbox(ui.rows(name_col), open_btn, stretch_at=1))
-        layout.addWidget(ui.chip_row(mark))
+        # 挤成一行。五个平台各占两行的话，右边这列就要出滚动条了。
+        layout.setContentsMargins(theme.S4, theme.S2, theme.S3, theme.S2)
+        layout.addWidget(ui.hbox(ui.rows(name_col), mark, open_btn, stretch_at=1))
         return box
 
     def _pick_platform(self, pid: str) -> None:
