@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -255,3 +256,47 @@ def test_自定义平台能存能读(tmp_path, monkeypatch) -> None:
     assert len(again["platforms"]) == 6
     assert again["platforms"][-1]["name"] == "YouTube"
     assert store.is_custom(again["platforms"][-1])
+
+def test_同时只能开一个(tmp_path) -> None:
+    """两个实例各存一份数据在内存里，谁后保存谁覆盖对方。
+
+    锁必须跨进程有效，所以这里真的起一个子进程来抢。
+    """
+    import subprocess
+    import sys
+    import time
+
+    env = dict(os.environ, APPDATA=str(tmp_path), PYTHONIOENCODING="utf-8")
+    hold = (
+        "import time;from starflare import store;"
+        "print(store.acquire_single_instance(), flush=True);time.sleep(8)"
+    )
+    grab = "from starflare import store;print(store.acquire_single_instance())"
+
+    holder = subprocess.Popen(
+        [sys.executable, "-c", hold], env=env, stdout=subprocess.PIPE, text=True
+    )
+    try:
+        assert holder.stdout.readline().strip() == "True", "第一个进程应该拿得到锁"
+        time.sleep(0.5)
+
+        second = subprocess.run(
+            [sys.executable, "-c", grab], env=env, capture_output=True, text=True
+        )
+        assert second.stdout.strip() == "False", "锁被占着时第二个进程不该拿到"
+    finally:
+        holder.kill()
+        holder.wait(timeout=10)
+
+    # 锁是操作系统级的，持有者没了就自动释放，不会留下要手动清理的死锁
+    time.sleep(0.5)
+    after = subprocess.run(
+        [sys.executable, "-c", grab], env=env, capture_output=True, text=True
+    )
+    assert after.stdout.strip() == "True", "持有者退出后锁应该自动释放"
+
+
+def test_锁文件放在数据目录里(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    assert store.lock_file().parent == store.data_dir()
+    assert store.lock_file().name != store.data_file().name

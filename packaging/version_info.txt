@@ -2,8 +2,8 @@
 # 改版本号时这里和 pyproject.toml、packaging/installer.iss 要一起改。
 VSVersionInfo(
     ffi=FixedFileInfo(
-        filevers=(2, 1, 0, 0),
-        prodvers=(2, 1, 0, 0),
+        filevers=(2, 1, 1, 0),
+        prodvers=(2, 1, 1, 0),
         mask=0x3F,
         flags=0x0,
         OS=0x40004,
@@ -19,12 +19,12 @@ VSVersionInfo(
                     [
                         StringStruct("CompanyName", "星見"),
                         StringStruct("FileDescription", "闪星者 · 多平台手动发布工作台"),
-                        StringStruct("FileVersion", "2.1.0"),
+                        StringStruct("FileVersion", "2.1.1"),
                         StringStruct("InternalName", "StarFlare"),
                         StringStruct("LegalCopyright", "GPL-2.0"),
                         StringStruct("OriginalFilename", "StarFlare.exe"),
                         StringStruct("ProductName", "闪星者"),
-                        StringStruct("ProductVersion", "2.1.0"),
+                        StringStruct("ProductVersion", "2.1.1"),
                     ],
                 )
             ]

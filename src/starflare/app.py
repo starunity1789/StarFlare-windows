@@ -1270,6 +1270,18 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("闪星者")
     app.setWindowIcon(theme.app_icon())
+
+    # 必须在建窗口之前拦住。两个实例各存一份数据在内存里，谁后保存谁覆盖
+    # 对方——删掉的草稿会自己回来，刚加的平台会凭空消失，还没有任何提示。
+    if not store.acquire_single_instance():
+        QMessageBox.information(
+            None,
+            "闪星者已经在运行",
+            "已经有一个闪星者开着了，去任务栏找一下。\n\n"
+            "同时开两个的话，两边的改动会互相覆盖，所以这里挡住了。",
+        )
+        return 0
+
     window = MainWindow()
     window.show()
     return app.exec()

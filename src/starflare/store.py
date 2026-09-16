@@ -59,6 +59,47 @@ def now() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
 
+def lock_file() -> Path:
+    return data_dir() / "running.lock"
+
+
+_lock_handle: int | None = None
+
+
+def acquire_single_instance() -> bool:
+    """锁住数据目录，确保同一时间只有一个闪星者在写这份数据。
+
+    用的是操作系统级的文件锁：进程没了锁自动释放，不会像"写个 PID 文件"
+    那样在崩溃后留下一把需要手动清理的死锁。
+
+    锁不上（比如目录只读）就放行——宁可冒重复打开的险，也不能让人打不开
+    自己的软件。
+    """
+    global _lock_handle
+    if _lock_handle is not None:
+        return True
+
+    path = lock_file()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        handle = os.open(str(path), os.O_RDWR | os.O_CREAT)
+    except OSError:
+        return True
+
+    try:
+        import msvcrt
+
+        msvcrt.locking(handle, msvcrt.LK_NBLCK, 1)
+    except ImportError:
+        pass
+    except OSError:
+        os.close(handle)
+        return False
+
+    _lock_handle = handle
+    return True
+
+
 def empty_data() -> dict[str, Any]:
     return {"version": SCHEMA_VERSION, "workspaces": []}
 
