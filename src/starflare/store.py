@@ -99,6 +99,47 @@ def new_record(title: str, summary: str, platform_names: list[str]) -> dict[str,
     }
 
 
+def normalize_url(url: str) -> str:
+    """粘进来多半只有个域名，自动补上 https://。"""
+    url = url.strip()
+    if not url:
+        return ""
+    if url.startswith(("http://", "https://")):
+        return url
+    return "https://" + url
+
+
+def new_platform(name: str, url: str) -> dict[str, Any]:
+    """自定义平台。id 带 custom- 前缀，好和预置的那五个区分开。"""
+    return {
+        "id": "custom-" + new_id(),
+        "name": name.strip(),
+        "url": normalize_url(url),
+        "custom": True,
+    }
+
+
+def is_custom(platform: dict[str, Any]) -> bool:
+    """预置平台不让删，自定义的才让删。"""
+    return bool(platform.get("custom")) or str(platform.get("id", "")).startswith(
+        "custom-"
+    )
+
+
+def remove_platform(ws: dict[str, Any], platform_id: str) -> None:
+    """删掉一个平台，同时把每条草稿里对它的引用清干净。
+
+    留着悬空引用的后果是：草稿上写着"选了 3 个平台"，进发布工作台却只有 2 个。
+    发布记录里存的是平台名字不是 id，所以历史记录不受影响。
+    """
+    ws["platforms"] = [p for p in ws.get("platforms", []) if p.get("id") != platform_id]
+    for draft in ws.get("drafts", []):
+        selected = draft.get("selected", [])
+        if platform_id in selected:
+            selected.remove(platform_id)
+        draft.get("overrides", {}).pop(platform_id, None)
+        draft.get("published", {}).pop(platform_id, None)
+
 def new_draft() -> dict[str, Any]:
     return {
         "id": new_id(),

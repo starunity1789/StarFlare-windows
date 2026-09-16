@@ -201,3 +201,57 @@ def test_新存档存在时不再看旧的(tmp_path, monkeypatch) -> None:
     store.save({"version": 1, "workspaces": [ws]})
 
     assert store.load()["workspaces"][0]["name"] == "房地产"
+
+def test_网址自动补协议头() -> None:
+    assert store.normalize_url("studio.youtube.com") == "https://studio.youtube.com"
+    assert store.normalize_url("https://a.com/x") == "https://a.com/x"
+    assert store.normalize_url("http://a.com") == "http://a.com"
+    assert store.normalize_url("  b.com  ") == "https://b.com"
+    assert store.normalize_url("") == ""
+
+
+def test_自定义平台认得出来() -> None:
+    custom = store.new_platform("西瓜视频", "studio.ixigua.com")
+    assert custom["id"].startswith("custom-")
+    assert custom["name"] == "西瓜视频"
+    assert custom["url"] == "https://studio.ixigua.com"
+    assert store.is_custom(custom)
+
+    for builtin in store.DEFAULT_PLATFORMS:
+        assert not store.is_custom(builtin), builtin["name"] + " 不该被当成自定义平台"
+
+
+def test_删平台会把草稿里的引用一起清掉() -> None:
+    """留着悬空引用，草稿上会写着"选了 3 个平台"，进工作台却只有 2 个。"""
+    ws = store.new_workspace("游戏", "#2f6fd0", "Profile 6", "琉璃")
+    custom = store.new_platform("西瓜视频", "studio.ixigua.com")
+    ws["platforms"].append(custom)
+
+    draft = store.new_draft()
+    draft["selected"] = ["douyin", custom["id"]]
+    draft["overrides"] = {custom["id"]: {"title": "西瓜专用", "summary": "", "tags": ""}}
+    draft["published"] = {"douyin": True, custom["id"]: True}
+    ws["drafts"].append(draft)
+    ws["records"].append(store.new_record("旧作品", "摘要。", ["西瓜视频"]))
+
+    store.remove_platform(ws, custom["id"])
+
+    assert [p["id"] for p in ws["platforms"]] == [p["id"] for p in store.DEFAULT_PLATFORMS]
+    assert draft["selected"] == ["douyin"]
+    assert custom["id"] not in draft["overrides"]
+    assert custom["id"] not in draft["published"]
+    assert draft["published"]["douyin"] is True
+    # 发布记录存的是平台名字，历史不该被改写
+    assert ws["records"][0]["platforms"] == ["西瓜视频"]
+
+
+def test_自定义平台能存能读(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    ws = store.new_workspace("游戏", "#2f6fd0", "Profile 6", "琉璃")
+    ws["platforms"].append(store.new_platform("YouTube", "studio.youtube.com"))
+    store.save({"version": 1, "workspaces": [ws]})
+
+    again = store.load()["workspaces"][0]
+    assert len(again["platforms"]) == 6
+    assert again["platforms"][-1]["name"] == "YouTube"
+    assert store.is_custom(again["platforms"][-1])
