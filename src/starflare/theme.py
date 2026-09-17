@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, Qt
@@ -30,7 +31,10 @@ OK_SOFT = "#eef7f2"
 S1, S2, S3, S4, S5, S6 = 4, 8, 12, 16, 24, 32
 
 # ---- 字号阶梯 ----
-FONT_STACK = '"Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", sans-serif'
+if sys.platform == "darwin":
+    FONT_STACK = '"PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif'
+else:
+    FONT_STACK = '"Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", sans-serif'
 T_DISPLAY = 21
 T_TITLE = 16
 T_SUBTITLE = 14

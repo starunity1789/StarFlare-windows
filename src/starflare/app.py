@@ -1263,6 +1263,9 @@ def selftest() -> int:
     return 0
 
 
+_TASKBAR = "程序坞" if sys.platform == "darwin" else "任务栏"
+
+
 def main() -> int:
     if "--selftest" in sys.argv[1:]:
         return selftest()
@@ -1277,7 +1280,7 @@ def main() -> int:
         QMessageBox.information(
             None,
             "闪星者已经在运行",
-            "已经有一个闪星者开着了，去任务栏找一下。\n\n"
+            f"已经有一个闪星者开着了，去{_TASKBAR}找一下。\n\n"
             "同时开两个的话，两边的改动会互相覆盖，所以这里挡住了。",
         )
         return 0
