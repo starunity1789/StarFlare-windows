@@ -5,6 +5,9 @@
 
 它不读取 Cookie、密码、令牌，不使用远程调试端口，不注入脚本，
 不发起任何网络请求。
+
+Windows 和 macOS 的差别只有两处：Chrome 可执行文件在哪，
+以及个人资料根目录在哪。其余逻辑（三道防线、列表传参）两边共用。
 """
 
 from __future__ import annotations
@@ -12,14 +15,27 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-CHROME_CANDIDATES = [
-    Path(r"C:\Program Files\Google\Chrome\Application\chrome.exe"),
-    Path(r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe"),
-    Path(os.environ.get("LOCALAPPDATA", "")) / r"Google\Chrome\Application\chrome.exe",
-]
+_IS_MACOS = sys.platform == "darwin"
+
+_MACOS_APP = Path("Google Chrome.app") / "Contents" / "MacOS" / "Google Chrome"
+
+if _IS_MACOS:
+    CHROME_CANDIDATES = [
+        Path("/Applications") / _MACOS_APP,
+        Path.home() / "Applications" / _MACOS_APP,
+    ]
+    CHROME_NAME = "Google Chrome.app"
+else:
+    CHROME_CANDIDATES = [
+        Path(r"C:\Program Files\Google\Chrome\Application\chrome.exe"),
+        Path(r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe"),
+        Path(os.environ.get("LOCALAPPDATA", "")) / r"Google\Chrome\Application\chrome.exe",
+    ]
+    CHROME_NAME = "chrome.exe"
 
 
 class ChromeError(Exception):
@@ -51,6 +67,8 @@ def find_chrome() -> Path | None:
 
 
 def user_data_dir() -> Path:
+    if _IS_MACOS:
+        return Path.home() / "Library" / "Application Support" / "Google" / "Chrome"
     return Path(os.environ.get("LOCALAPPDATA", "")) / r"Google\Chrome\User Data"
 
 
@@ -97,7 +115,7 @@ def open_url(profile_dir: str, url: str) -> None:
     """用指定个人资料打开网址。
 
     三道防线，任何一道不过就抛错，绝不退而求其次用别的资料：
-      1. 找得到 chrome.exe；
+      1. 找得到 Chrome 本体；
       2. 目标资料目录真实存在（否则 Chrome 会静默新建一份空白资料）；
       3. 只接受 http/https 网址。
     传参一律用列表形式，由 subprocess 负责加引号——含空格的
@@ -105,7 +123,7 @@ def open_url(profile_dir: str, url: str) -> None:
     """
     chrome = find_chrome()
     if chrome is None:
-        raise ChromeError("没有找到 chrome.exe，请确认已安装 Google Chrome。")
+        raise ChromeError(f"没有找到 {CHROME_NAME}，请确认已安装 Google Chrome。")
 
     if not profile_exists(profile_dir):
         raise ChromeError(
