@@ -49,14 +49,18 @@ git checkout v1-electron
 - ❌ 不做代理切换、指纹伪装、反检测
 - ❌ 不内嵌浏览器控件，不在软件里显示投稿页
 
-软件唯一的对外动作是**启动 chrome.exe 并传一个网址**，就这一行代码，在
+软件唯一的对外动作是**启动 Chrome 并传一个网址**，就这一行代码，在
 [`src/starflare/chrome.py`](src/starflare/chrome.py) 的 `open_url()` 里。
 
 登录、验证码、选文件、点发布，全部由你本人在 Chrome 里完成。
 
 ### 实测过的证据
 
-运行中的进程（`Get-NetTCPConnection` / 模块列表）：
+以下数据在 **Windows** 上实测（`Get-NetTCPConnection` / 模块列表）。
+macOS 版从源码运行，不打包，因此没有「成品里删掉网络库」这一步——
+`tests/test_safety.py` 那条禁止引入网络库的规矩两个平台共用。
+
+运行中的进程：
 
 ```
 TCP 连接数       : 0
@@ -77,7 +81,7 @@ dnsapi/urlmon    : 未加载
   装了 PySide6 就有。它从未被加载，因为代码里没有 `from PySide6.QtNetwork import ...`。
   **打包版把它连同所有网络库一起删掉了**，成品里根本不存在这个文件——见下面「打包」一节。
 
-源码里出现的网址只有那 5 个平台首页，唯一去向是当作命令行参数交给 `chrome.exe`。
+源码里出现的网址只有那 5 个平台首页，唯一去向是当作命令行参数交给 Chrome。
 
 ## 关于 Chrome 个人资料的三道防线
 
@@ -100,7 +104,8 @@ Chrome 的个人资料在磁盘上叫 `Default`、`Profile 1`、`Profile 6`，�
 
 ## 数据存在哪
 
-`%APPDATA%\StarFlare\data.json`，一个 JSON 文件，仅此而已。原子写入，损坏时自动保留现场
+Windows 在 `%APPDATA%\StarFlare\data.json`，macOS 在 `~/StarFlare/data.json`。
+一个 JSON 文件，仅此而已。原子写入，损坏时自动保留现场
 （`data.broken-*.json`）而不是覆盖掉。想备份就复制这个文件；想搬到另一台电脑就把它拷过去。
 
 从开发代号「聚星器」时期升级过来的，第一次启动会自动读取 `%APPDATA%\juxingqi\data.json`
@@ -108,7 +113,9 @@ Chrome 的个人资料在磁盘上叫 `Default`、`Profile 1`、`Profile 6`，�
 
 ## 运行
 
-要求 Windows 10/11 + Google Chrome。
+两个平台都需要装 Google Chrome。
+
+### Windows 10/11
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\install.ps1
@@ -122,6 +129,31 @@ powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 uv sync
 uv run starflare
 ```
+
+### macOS 11+
+
+```bash
+uv sync
+uv run starflare
+```
+
+要做成能双击的应用，运行：
+
+```bash
+uv run python scripts/make-macos-app.py
+```
+
+会在项目根目录生成 `闪星者.app`，拖进「应用程序」即可。它调用的是项目里的
+`.venv`，所以项目文件夹不能删也不能改名。
+
+两个 macOS 上的注意事项：
+
+- **别把项目放在 iCloud 同步的目录里**（`~/Documents`、`~/Desktop` 在开启「桌面与
+  文稿文件夹」后都是）。iCloud 会给下划线开头的 `.pth` 文件打上隐藏标志，而
+  CPython 3.14 的 `site` 模块会跳过隐藏的 `.pth`，结果是 editable 安装失效、
+  `import starflare` 直接失败。放 `~/Developer` 之类的普通目录即可。
+- 界面字体走 `PingFang SC`，Chrome 个人资料从
+  `~/Library/Application Support/Google/Chrome` 读取。
 
 ## 打包
 

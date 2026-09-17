@@ -8,3 +8,5 @@ build/
 /*.spec
 .pytest_cache/
 release/
+# macOS 薄壳应用包，由 scripts/make-macos-app.py 在本机生成
+/闪星者.app/
