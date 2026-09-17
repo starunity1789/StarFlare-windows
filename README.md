@@ -5,6 +5,9 @@
 
 说白了就是一个**记事本 + 浏览器书签夹**，外加"按工作区切换 Chrome 账号"这一件事。
 
+**Windows 10/11 和 macOS 11+**，同一份源码。两个平台的差别只有三处：Chrome 装在哪、
+个人资料存在哪、存档写在哪——其余逻辑完全共用。
+
 ## 版本说明：v2 是一次完全重写
 
 闪星者有两代，它们不共用任何一行代码。
@@ -137,14 +140,7 @@ uv sync
 uv run starflare
 ```
 
-要做成能双击的应用，运行：
-
-```bash
-uv run python scripts/make-macos-app.py
-```
-
-会在项目根目录生成 `闪星者.app`，拖进「应用程序」即可。它调用的是项目里的
-`.venv`，所以项目文件夹不能删也不能改名。
+要一个能双击的图标见下面「打包」一节。
 
 两个 macOS 上的注意事项：
 
@@ -156,6 +152,8 @@ uv run python scripts/make-macos-app.py
   `~/Library/Application Support/Google/Chrome` 读取。
 
 ## 打包
+
+### Windows：免安装版与安装版
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1     # 免安装版
@@ -188,6 +186,22 @@ powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1   # 安装�
 打包版实测：TCP 连接数 0、UDP 端点数 0，没有加载 `Qt6Network`、`_socket.pyd`、
 `libcrypto`。仍会加载 `ws2_32.dll`——Windows 和 Qt 运行时自己拉的，换掉 Qt 才能避免，
 理由同上。
+
+### macOS：可双击的应用包
+
+```bash
+uv run python scripts/make-macos-app.py
+```
+
+在项目根目录生成 `闪星者.app`，拖进「应用程序」文件夹就能从启动台双击打开。
+
+macOS 这边**不引入第二套打包链路**。生成的是一个薄壳应用包：Info.plist 带图标和
+版本号，可执行文件是一行 sh，直接调用项目里的 `.venv` 跑 `launcher.py`。所以项目
+文件夹不能删、不能改名——删了或移了，双击会弹一句中文提示，而不是毫无反应。
+
+要的只是一个能双击的图标，不值得为此收集依赖、打包一份解释器进去。也因此，上面
+Windows 那套「成品里删掉网络库」的复查在 macOS 上不存在——macOS 是从源码跑的，
+守规矩的是 `tests/test_safety.py`，两个平台共用同一条。
 
 ## 平台入口
 

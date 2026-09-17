@@ -15,4 +15,6 @@
 顶部彩色横幅会一直显示当前工作区和绑定的 Chrome 资料。
 打开网页后，请先核对右上角的头像和账号名，再开始上传。
 
-你的数据保存在 %APPDATA%\StarFlare\data.json，卸载不会删除它。
+你的数据保存在一个 JSON 文件里，卸载不会删除它：
+  Windows：%APPDATA%\StarFlare\data.json
+  macOS：  ~/StarFlare/data.json
