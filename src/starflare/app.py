@@ -226,7 +226,7 @@ class PlatformDialog(QDialog):
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        scroll.setMinimumHeight(250)
+        scroll.setMinimumHeight(420)
         scroll.setWidget(self.rows_holder)
 
         add_btn = ui.button("＋　新建自定义平台", "ghost")
@@ -235,7 +235,7 @@ class PlatformDialog(QDialog):
         tip = ui.card()
         tip.layout().addWidget(
             ui.text(
-                "预置的五个平台只填到创作中心首页。上传页的深层地址各家经常改，"
+                "预置平台（国内、海外）只填到创作中心首页。上传页的深层地址各家经常改，"
                 "没验证过的不写死在软件里。自定义平台可以随时删，预置的不能删——"
                 "用不上就在草稿里不勾它。",
                 "muted",
@@ -270,31 +270,34 @@ class PlatformDialog(QDialog):
                 w.deleteLater()
         self.editors = []
 
-        for platform in self.working:
-            url_edit = QLineEdit(platform.get("url", ""))
-            url_edit.setPlaceholderText("入口网址")
-
-            if store.is_custom(platform):
-                name_widget: QLineEdit | None = QLineEdit(platform.get("name", ""))
-                name_widget.setPlaceholderText("平台名称")
-                name_widget.setFixedWidth(150)
-                left: QWidget = name_widget
-                right: QWidget = ui.button("删除", "danger")
-                right.clicked.connect(
-                    lambda _=False, target=platform: self._remove(target)
-                )
-            else:
-                # 预置平台不给删：删了也没好处，用不上不勾它就是了。
-                name_widget = None
-                left = ui.text(platform.get("name", ""), "field")
-                left.setFixedWidth(150)
-                right = QLabel("")
-                right.setFixedWidth(56)
-
-            self.editors.append((platform, name_widget, url_edit))
-            self.rows_layout.addWidget(ui.hbox(left, url_edit, right))
+        for _, label, members in store.grouped(self.working):
+            self.rows_layout.addWidget(ui.field_label(label))
+            for platform in members:
+                self._add_row(platform)
 
         self.rows_layout.addStretch(1)
+
+    def _add_row(self, platform: dict[str, Any]) -> None:
+        url_edit = QLineEdit(platform.get("url", ""))
+        url_edit.setPlaceholderText("入口网址")
+
+        if store.is_custom(platform):
+            name_widget: QLineEdit | None = QLineEdit(platform.get("name", ""))
+            name_widget.setPlaceholderText("平台名称")
+            name_widget.setFixedWidth(150)
+            left: QWidget = name_widget
+            right: QWidget = ui.button("删除", "danger")
+            right.clicked.connect(lambda _=False, target=platform: self._remove(target))
+        else:
+            # 预置平台不给删：删了也没好处，用不上不勾它就是了。
+            name_widget = None
+            left = ui.text(platform.get("name", ""), "field")
+            left.setFixedWidth(150)
+            right = QLabel("")
+            right.setFixedWidth(56)
+
+        self.editors.append((platform, name_widget, url_edit))
+        self.rows_layout.addWidget(ui.hbox(left, url_edit, right))
 
     def _add_custom(self) -> None:
         dialog = CustomPlatformDialog(self)
@@ -879,28 +882,35 @@ class MainWindow(QMainWindow):
         layout.addWidget(ui.text("点一下选中，再点取消", "faint"))
 
         selected: list[str] = draft.setdefault("selected", [])
-        chips = []
-        for p in ws["platforms"]:
-            btn = ui.toggle(p["name"], "toggle", p["id"] in selected)
 
-            def flip(checked: bool, pid: str = p["id"]) -> None:
-                if checked and pid not in selected:
-                    selected.append(pid)
-                elif not checked and pid in selected:
-                    selected.remove(pid)
-                self.touch_draft()
-                self._refresh_override_box()
-
-            btn.toggled.connect(flip)
-            chips.append(btn)
+        def flip(checked: bool, pid: str) -> None:
+            if checked and pid not in selected:
+                selected.append(pid)
+            elif not checked and pid in selected:
+                selected.remove(pid)
+            self.touch_draft()
+            self._refresh_override_box()
 
         add_btn = ui.button("＋　新建自定义平台", "ghost")
         add_btn.setToolTip("加一个预置列表里没有的平台，填名字和入口网址就行")
         add_btn.clicked.connect(lambda: self.add_custom_platform(draft))
-        chips.append(add_btn)
 
-        # 平台数量不固定，一行排不下要能换行，否则多出来的会被挤出可视区。
-        layout.addWidget(ui.flow(*chips))
+        # 国内、海外、自定义分组排列。平台数量不固定，一行排不下要能换行，
+        # 否则多出来的会被挤出可视区。
+        groups = store.grouped(ws["platforms"])
+        for region, label, members in groups:
+            chips = []
+            for p in members:
+                btn = ui.toggle(p["name"], "toggle", p["id"] in selected)
+                btn.toggled.connect(lambda checked, pid=p["id"]: flip(checked, pid))
+                chips.append(btn)
+            if region == "custom":
+                chips.append(add_btn)
+            layout.addWidget(ui.field_label(label))
+            layout.addWidget(ui.flow(*chips))
+
+        if not any(region == "custom" for region, _, _ in groups):
+            layout.addWidget(ui.flow(add_btn))
         return box
 
     def add_custom_platform(self, draft: dict[str, Any]) -> None:
@@ -956,7 +966,7 @@ class MainWindow(QMainWindow):
         current = self.override_box.currentData()
         self.override_box.blockSignals(True)
         self.override_box.clear()
-        for p in ws["platforms"]:
+        for p in store.ordered(ws["platforms"]):
             if p["id"] in draft.get("selected", []):
                 self.override_box.addItem(p["name"], p["id"])
         if current:
@@ -1015,7 +1025,9 @@ class MainWindow(QMainWindow):
         if ws is None or draft is None:
             self.show_home()
             return
-        selected = [p for p in ws["platforms"] if p["id"] in draft.get("selected", [])]
+        selected = [
+            p for p in store.ordered(ws["platforms"]) if p["id"] in draft.get("selected", [])
+        ]
         if not selected:
             QMessageBox.information(
                 self, "还没选平台", "请先在草稿里选中这次要发布的平台。"

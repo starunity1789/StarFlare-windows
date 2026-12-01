@@ -127,7 +127,7 @@ def test_存档读写往返(tmp_path, monkeypatch) -> None:
     assert again["workspaces"][0]["name"] == "游戏"
     assert again["workspaces"][0]["chrome_profile_dir"] == "Profile 6"
     assert again["workspaces"][0]["drafts"][0]["published"] == {"douyin": True}
-    assert len(again["workspaces"][0]["platforms"]) == 5
+    assert len(again["workspaces"][0]["platforms"]) == len(store.DEFAULT_PLATFORMS)
 
 
 def test_简介取第一句() -> None:
@@ -249,12 +249,12 @@ def test_删平台会把草稿里的引用一起清掉() -> None:
 def test_自定义平台能存能读(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("APPDATA", str(tmp_path))
     ws = store.new_workspace("游戏", "#2f6fd0", "Profile 6", "琉璃")
-    ws["platforms"].append(store.new_platform("YouTube", "studio.youtube.com"))
+    ws["platforms"].append(store.new_platform("Twitch", "dashboard.twitch.tv"))
     store.save({"version": 1, "workspaces": [ws]})
 
     again = store.load()["workspaces"][0]
-    assert len(again["platforms"]) == 6
-    assert again["platforms"][-1]["name"] == "YouTube"
+    assert len(again["platforms"]) == len(store.DEFAULT_PLATFORMS) + 1
+    assert again["platforms"][-1]["name"] == "Twitch"
     assert store.is_custom(again["platforms"][-1])
 
 def test_同时只能开一个(tmp_path) -> None:
@@ -300,3 +300,64 @@ def test_锁文件放在数据目录里(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("APPDATA", str(tmp_path))
     assert store.lock_file().parent == store.data_dir()
     assert store.lock_file().name != store.data_file().name
+
+
+def _old_workspace_with_five() -> dict:
+    """国内五个平台时代建的工作区。"""
+    ws = store.new_workspace("游戏", "#2f6fd0", "Profile 6", "琉璃")
+    ws["platforms"] = [dict(p) for p in store.DEFAULT_PLATFORMS[:5]]
+    for p in ws["platforms"]:
+        p.pop("region")
+    return ws
+
+
+def test_老工作区打开时补上海外平台(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    ws = _old_workspace_with_five()
+    ws["platforms"][0]["url"] = "https://creator.douyin.com/自己改过的"
+    draft = store.new_draft()
+    draft["selected"] = ["douyin"]
+    ws["drafts"].append(draft)
+    store.save({"version": 1, "workspaces": [ws]})
+
+    again = store.load()["workspaces"][0]
+    ids = [p["id"] for p in again["platforms"]]
+    assert ids == [p["id"] for p in store.DEFAULT_PLATFORMS]
+    assert again["platforms"][0]["url"].endswith("自己改过的"), "改过的网址不能被覆盖"
+    assert again["drafts"][0]["selected"] == ["douyin"], "草稿勾选不受影响"
+
+
+def test_自己加过的同名平台不会再补一个重复的() -> None:
+    ws = _old_workspace_with_five()
+    mine = store.new_platform("youtube", "studio.youtube.com/channel/abc")
+    tt = store.new_platform("抖音国际版", "https://www.tiktok.com/")
+    ws["platforms"] += [mine, tt]
+
+    assert store.ensure_presets(ws)
+    names = [p["name"] for p in ws["platforms"]]
+    assert "YouTube" not in names, "已有同名自定义平台，不该再补"
+    assert "TikTok" not in names, "已有同域名自定义平台，不该再补"
+    assert "Instagram" in names
+    assert not store.ensure_presets(ws), "补过一次后不应再有改动"
+
+
+def test_平台按国内海外自定义分组() -> None:
+    ws = _old_workspace_with_five()
+    ws["platforms"].append(store.new_platform("Twitch", "twitch.tv"))
+    store.ensure_presets(ws)
+
+    groups = store.grouped(ws["platforms"])
+    assert [label for _, label, _ in groups] == ["国内", "海外", "自定义"]
+    assert groups[0][2][0]["name"] == "抖音"
+    assert groups[1][2][0]["name"] == "YouTube"
+    assert groups[2][2][0]["name"] == "Twitch"
+    # 排序后自定义一定在最后，哪怕它在存档里排在海外平台前面
+    assert store.ordered(ws["platforms"])[-1]["name"] == "Twitch"
+
+
+def test_预置平台网址都是网页且不重复() -> None:
+    ids = [p["id"] for p in store.DEFAULT_PLATFORMS]
+    assert len(ids) == len(set(ids))
+    for p in store.DEFAULT_PLATFORMS:
+        assert p["url"].startswith("https://"), p["name"]
+        assert p["region"] in {r for r, _ in store.REGIONS}

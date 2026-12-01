@@ -15,13 +15,34 @@ from typing import Any
 
 SCHEMA_VERSION = 1
 
+# 预置平台只填到创作中心首页（或站点首页），上传页的深层地址各家经常改，
+# 没验证过的不写死在软件里。
 DEFAULT_PLATFORMS: list[dict[str, str]] = [
-    {"id": "douyin", "name": "抖音", "url": "https://creator.douyin.com/"},
-    {"id": "xiaohongshu", "name": "小红书", "url": "https://creator.xiaohongshu.com/"},
-    {"id": "kuaishou", "name": "快手", "url": "https://cp.kuaishou.com/"},
-    {"id": "bilibili", "name": "哔哩哔哩", "url": "https://member.bilibili.com/"},
-    {"id": "weixin", "name": "微信视频号", "url": "https://channels.weixin.qq.com/"},
+    {"id": "douyin", "name": "抖音", "url": "https://creator.douyin.com/", "region": "cn"},
+    {"id": "xiaohongshu", "name": "小红书", "url": "https://creator.xiaohongshu.com/", "region": "cn"},
+    {"id": "kuaishou", "name": "快手", "url": "https://cp.kuaishou.com/", "region": "cn"},
+    {"id": "bilibili", "name": "哔哩哔哩", "url": "https://member.bilibili.com/", "region": "cn"},
+    {"id": "weixin", "name": "微信视频号", "url": "https://channels.weixin.qq.com/", "region": "cn"},
+    {"id": "youtube", "name": "YouTube", "url": "https://studio.youtube.com/", "region": "intl"},
+    {"id": "tiktok", "name": "TikTok", "url": "https://www.tiktok.com/tiktokstudio", "region": "intl"},
+    {"id": "instagram", "name": "Instagram", "url": "https://www.instagram.com/", "region": "intl"},
+    {"id": "facebook", "name": "Facebook", "url": "https://www.facebook.com/", "region": "intl"},
+    {"id": "x", "name": "X", "url": "https://x.com/", "region": "intl"},
+    {"id": "threads", "name": "Threads", "url": "https://www.threads.com/", "region": "intl"},
+    {"id": "linkedin", "name": "LinkedIn", "url": "https://www.linkedin.com/", "region": "intl"},
+    {"id": "pinterest", "name": "Pinterest", "url": "https://www.pinterest.com/", "region": "intl"},
+    {"id": "reddit", "name": "Reddit", "url": "https://www.reddit.com/", "region": "intl"},
+    {"id": "bluesky", "name": "Bluesky", "url": "https://bsky.app/", "region": "intl"},
 ]
+
+# 平台分区，界面上按这个顺序分组排列。
+REGIONS: list[tuple[str, str]] = [
+    ("cn", "国内"),
+    ("intl", "海外"),
+    ("custom", "自定义"),
+]
+
+_PRESET_REGION = {p["id"]: p["region"] for p in DEFAULT_PLATFORMS}
 
 WORKSPACE_COLORS = [
     ("蓝", "#2f6fd0"),
@@ -151,7 +172,7 @@ def normalize_url(url: str) -> str:
 
 
 def new_platform(name: str, url: str) -> dict[str, Any]:
-    """自定义平台。id 带 custom- 前缀，好和预置的那五个区分开。"""
+    """自定义平台。id 带 custom- 前缀，好和预置平台区分开。"""
     return {
         "id": "custom-" + new_id(),
         "name": name.strip(),
@@ -165,6 +186,55 @@ def is_custom(platform: dict[str, Any]) -> bool:
     return bool(platform.get("custom")) or str(platform.get("id", "")).startswith(
         "custom-"
     )
+
+
+def region_of(platform: dict[str, Any]) -> str:
+    """平台属于哪个分区。自定义的一律归「自定义」。"""
+    if is_custom(platform):
+        return "custom"
+    return platform.get("region") or _PRESET_REGION.get(platform.get("id", ""), "cn")
+
+
+def grouped(platforms: list[dict[str, Any]]) -> list[tuple[str, str, list[dict[str, Any]]]]:
+    """按分区分组，返回 (分区 id, 分区名, 平台列表)，空分区不返回。组内保持原顺序。"""
+    groups = []
+    for region, label in REGIONS:
+        members = [p for p in platforms if region_of(p) == region]
+        if members:
+            groups.append((region, label, members))
+    return groups
+
+
+def ordered(platforms: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """按「国内 → 海外 → 自定义」排好的平台列表。"""
+    return [p for _, _, members in grouped(platforms) for p in members]
+
+
+def _host(url: str) -> str:
+    host = url.split("//")[-1].split("/")[0].lower()
+    return host[4:] if host.startswith("www.") else host
+
+
+def ensure_presets(ws: dict[str, Any]) -> bool:
+    """把老工作区缺的预置平台补上，返回有没有改动。
+
+    已有的预置平台一个字都不动（网址可能是你自己改过的）。如果你之前已经
+    手动加过同名或同域名的自定义平台（比如自己加的 YouTube），就不再补一个
+    重复的，你那个原样留着。
+    """
+    platforms = ws.setdefault("platforms", [])
+    ids = {p.get("id") for p in platforms}
+    custom_names = {str(p.get("name", "")).strip().casefold() for p in platforms if is_custom(p)}
+    custom_hosts = {_host(str(p.get("url", ""))) for p in platforms if is_custom(p)} - {""}
+    changed = False
+    for preset in DEFAULT_PLATFORMS:
+        if preset["id"] in ids:
+            continue
+        if preset["name"].casefold() in custom_names or _host(preset["url"]) in custom_hosts:
+            continue
+        platforms.append(dict(preset))
+        changed = True
+    return changed
 
 
 def remove_platform(ws: dict[str, Any], platform_id: str) -> None:
@@ -215,6 +285,8 @@ def load() -> dict[str, Any]:
         return empty_data()
     if not isinstance(data, dict) or "workspaces" not in data:
         return empty_data()
+    for ws in data["workspaces"]:
+        ensure_presets(ws)
     return data
 
 
