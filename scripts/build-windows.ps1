@@ -4,7 +4,12 @@ $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path -Parent $PSScriptRoot)
 
 uv sync --extra build
-uv run pyinstaller --noconfirm --clean packaging\starflare.spec
+# 用 python -m 调 PyInstaller，不走 uv 生成的 pyinstaller.exe 启动器：路径里
+# 有中文或桌面重定向时那个启动器会报 "uv trampoline failed"。
+# PowerShell 不会因为外部命令失败而停下，所以要自己看退出码，否则会拿着
+# 上一次的旧 dist 继续往下走、照样"打包成功"。
+uv run python -m PyInstaller --noconfirm --clean packaging\starflare.spec
+if ($LASTEXITCODE -ne 0) { Write-Host '打包失败：PyInstaller 出错'; exit 1 }
 
 $root = 'dist\StarFlare'
 $exe = Join-Path $root 'StarFlare.exe'

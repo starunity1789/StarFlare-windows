@@ -9,7 +9,7 @@
 ; 中文会全部变成乱码。
 
 #define AppName "闪星者"
-#define AppVersion "2.1.1"
+#define AppVersion "2.2.0"
 #define AppPublisher "星見"
 #define AppExeName "StarFlare.exe"
 
