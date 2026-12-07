@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, QRect, QSize, Qt
+from PySide6.QtCore import QPoint, QRect, QSize, Qt, QTimer
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -48,6 +48,36 @@ def toggle(content: str, kind: str, checked: bool = False) -> QPushButton:
     w.setCheckable(True)
     w.setChecked(checked)
     return w
+
+
+class PlatformChip(QPushButton):
+    """草稿页上的平台按钮：单击选中/取消，双击改名，右键出菜单。
+
+    双击时 Qt 先送来一次普通单击（按钮已经翻了一次状态），再送双击。
+    这里把那一下翻回去，所以双击只改名，不会顺手把选中状态也改了。
+    """
+
+    def __init__(self, content: str, checked: bool, on_rename, on_menu):
+        super().__init__(content)
+        self.setProperty("kind", "toggle")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setCheckable(True)
+        self.setChecked(checked)
+        self.setToolTip("单击选中或取消　·　双击改名　·　右键更多")
+        self._on_rename = on_rename
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.customContextMenuRequested.connect(
+            lambda pos: on_menu(self, self.mapToGlobal(pos))
+        )
+
+    def mouseDoubleClickEvent(self, event) -> None:  # noqa: N802 - Qt 的命名
+        if event.button() != Qt.MouseButton.LeftButton:
+            super().mouseDoubleClickEvent(event)
+            return
+        event.accept()
+        self.setChecked(not self.isChecked())
+        # 等这次鼠标事件走完再弹对话框，免得按钮卡在按下的样子。
+        QTimer.singleShot(0, lambda: self._on_rename(self))
 
 
 def card(*, accent: str = "", hoverable: bool = False, empty: bool = False) -> QFrame:

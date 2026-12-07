@@ -15,34 +15,45 @@ from typing import Any
 
 SCHEMA_VERSION = 1
 
-# 预置平台只填到创作中心首页（或站点首页），上传页的深层地址各家经常改，
-# 没验证过的不写死在软件里。
-DEFAULT_PLATFORMS: list[dict[str, str]] = [
+# 平台目录：点「新建发布平台」时弹出来让你挑的那张表。工作区里一个平台都
+# 不预置，挑哪个才建哪个，同一个平台可以建好几个（比如 YouTube 中文号、英文号）。
+#
+# 网址只填到创作中心首页（或站点首页），上传页的深层地址各家经常改，
+# 没验证过的不写死在软件里。排在前面的是最常用的那几个。
+CATALOG: list[dict[str, str]] = [
     {"id": "douyin", "name": "抖音", "url": "https://creator.douyin.com/", "region": "cn"},
     {"id": "xiaohongshu", "name": "小红书", "url": "https://creator.xiaohongshu.com/", "region": "cn"},
-    {"id": "kuaishou", "name": "快手", "url": "https://cp.kuaishou.com/", "region": "cn"},
-    {"id": "bilibili", "name": "哔哩哔哩", "url": "https://member.bilibili.com/", "region": "cn"},
     {"id": "weixin", "name": "微信视频号", "url": "https://channels.weixin.qq.com/", "region": "cn"},
+    {"id": "bilibili", "name": "哔哩哔哩", "url": "https://member.bilibili.com/", "region": "cn"},
+    {"id": "kuaishou", "name": "快手", "url": "https://cp.kuaishou.com/", "region": "cn"},
+    {"id": "weibo", "name": "微博", "url": "https://weibo.com/", "region": "cn"},
+    {"id": "zhihu", "name": "知乎", "url": "https://www.zhihu.com/creator", "region": "cn"},
+    {"id": "wechat_mp", "name": "微信公众号", "url": "https://mp.weixin.qq.com/", "region": "cn"},
+    {"id": "toutiao", "name": "头条号", "url": "https://mp.toutiao.com/", "region": "cn"},
+    {"id": "baijiahao", "name": "百家号", "url": "https://baijiahao.baidu.com/", "region": "cn"},
     {"id": "youtube", "name": "YouTube", "url": "https://studio.youtube.com/", "region": "intl"},
-    {"id": "tiktok", "name": "TikTok", "url": "https://www.tiktok.com/tiktokstudio", "region": "intl"},
     {"id": "instagram", "name": "Instagram", "url": "https://www.instagram.com/", "region": "intl"},
-    {"id": "facebook", "name": "Facebook", "url": "https://www.facebook.com/", "region": "intl"},
+    {"id": "tiktok", "name": "TikTok", "url": "https://www.tiktok.com/tiktokstudio", "region": "intl"},
     {"id": "x", "name": "X", "url": "https://x.com/", "region": "intl"},
+    {"id": "facebook", "name": "Facebook", "url": "https://www.facebook.com/", "region": "intl"},
     {"id": "threads", "name": "Threads", "url": "https://www.threads.com/", "region": "intl"},
     {"id": "linkedin", "name": "LinkedIn", "url": "https://www.linkedin.com/", "region": "intl"},
     {"id": "pinterest", "name": "Pinterest", "url": "https://www.pinterest.com/", "region": "intl"},
     {"id": "reddit", "name": "Reddit", "url": "https://www.reddit.com/", "region": "intl"},
     {"id": "bluesky", "name": "Bluesky", "url": "https://bsky.app/", "region": "intl"},
+    {"id": "twitch", "name": "Twitch", "url": "https://dashboard.twitch.tv/", "region": "intl"},
+    {"id": "line_voom", "name": "LINE VOOM", "url": "https://linevoom.line.me/", "region": "intl"},
+    {"id": "note", "name": "note", "url": "https://note.com/", "region": "intl"},
+    {"id": "niconico", "name": "niconico", "url": "https://www.nicovideo.jp/", "region": "intl"},
 ]
 
-# 平台分区，界面上按这个顺序分组排列。
+# 目录分区，弹出菜单里按这个顺序分组排列。
 REGIONS: list[tuple[str, str]] = [
     ("cn", "国内"),
     ("intl", "海外"),
-    ("custom", "自定义"),
 ]
 
-_PRESET_REGION = {p["id"]: p["region"] for p in DEFAULT_PLATFORMS}
+_CATALOG_BY_ID = {p["id"]: p for p in CATALOG}
 
 WORKSPACE_COLORS = [
     ("蓝", "#2f6fd0"),
@@ -132,7 +143,8 @@ def new_workspace(name: str, color: str, profile_dir: str, profile_label: str) -
         "color": color,
         "chrome_profile_dir": profile_dir,
         "chrome_profile_label": profile_label,
-        "platforms": [dict(p) for p in DEFAULT_PLATFORMS],
+        # 一个平台都不预置：用哪个建哪个。
+        "platforms": [],
         "drafts": [],
         "records": [],
     }
@@ -171,70 +183,70 @@ def normalize_url(url: str) -> str:
     return "https://" + url
 
 
-def new_platform(name: str, url: str) -> dict[str, Any]:
-    """自定义平台。id 带 custom- 前缀，好和预置平台区分开。"""
+def catalog_grouped() -> list[tuple[str, str, list[dict[str, str]]]]:
+    """平台目录按分区分组，返回 (分区 id, 分区名, 目录项列表)。"""
+    return [
+        (region, label, [p for p in CATALOG if p["region"] == region])
+        for region, label in REGIONS
+    ]
+
+
+def unique_name(ws: dict[str, Any], name: str) -> str:
+    """同一个平台建第二个时自动叫「YouTube 2」，免得两个按钮长得一模一样。
+
+    想叫什么之后双击改名就行，这里只是给个分得清的默认值。
+    """
+    taken = {str(p.get("name", "")).strip() for p in ws.get("platforms", [])}
+    name = name.strip()
+    if name not in taken:
+        return name
+    n = 2
+    while f"{name} {n}" in taken:
+        n += 1
+    return f"{name} {n}"
+
+
+def new_platform(name: str, url: str, kind: str = "custom") -> dict[str, Any]:
+    """工作区里的一个发布平台。
+
+    id 每次都新生成，所以同一个平台可以建好几个，互不干扰。kind 记着它是从
+    目录里哪一项建出来的（自定义的就是 custom），名字和网址之后都能随便改。
+    """
     return {
-        "id": "custom-" + new_id(),
+        "id": new_id(),
+        "kind": kind,
         "name": name.strip(),
         "url": normalize_url(url),
-        "custom": True,
     }
 
 
-def is_custom(platform: dict[str, Any]) -> bool:
-    """预置平台不让删，自定义的才让删。"""
-    return bool(platform.get("custom")) or str(platform.get("id", "")).startswith(
-        "custom-"
-    )
+def add_platform(ws: dict[str, Any], kind: str) -> dict[str, Any]:
+    """按目录里的一项给工作区新建一个平台，返回新建的那个。"""
+    entry = _CATALOG_BY_ID[kind]
+    platform = new_platform(unique_name(ws, entry["name"]), entry["url"], kind)
+    ws.setdefault("platforms", []).append(platform)
+    return platform
 
 
-def region_of(platform: dict[str, Any]) -> str:
-    """平台属于哪个分区。自定义的一律归「自定义」。"""
-    if is_custom(platform):
-        return "custom"
-    return platform.get("region") or _PRESET_REGION.get(platform.get("id", ""), "cn")
+def add_custom_platform(ws: dict[str, Any], name: str, url: str) -> dict[str, Any]:
+    platform = new_platform(unique_name(ws, name), url, "custom")
+    ws.setdefault("platforms", []).append(platform)
+    return platform
 
 
-def grouped(platforms: list[dict[str, Any]]) -> list[tuple[str, str, list[dict[str, Any]]]]:
-    """按分区分组，返回 (分区 id, 分区名, 平台列表)，空分区不返回。组内保持原顺序。"""
-    groups = []
-    for region, label in REGIONS:
-        members = [p for p in platforms if region_of(p) == region]
-        if members:
-            groups.append((region, label, members))
-    return groups
+def rename_platform(ws: dict[str, Any], platform_id: str, name: str) -> bool:
+    """改按钮上显示的名字。空名字不收，返回有没有改成。
 
-
-def ordered(platforms: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """按「国内 → 海外 → 自定义」排好的平台列表。"""
-    return [p for _, _, members in grouped(platforms) for p in members]
-
-
-def _host(url: str) -> str:
-    host = url.split("//")[-1].split("/")[0].lower()
-    return host[4:] if host.startswith("www.") else host
-
-
-def ensure_presets(ws: dict[str, Any]) -> bool:
-    """把老工作区缺的预置平台补上，返回有没有改动。
-
-    已有的预置平台一个字都不动（网址可能是你自己改过的）。如果你之前已经
-    手动加过同名或同域名的自定义平台（比如自己加的 YouTube），就不再补一个
-    重复的，你那个原样留着。
+    发布记录里存的是当时的名字，改名不会回头改写历史。
     """
-    platforms = ws.setdefault("platforms", [])
-    ids = {p.get("id") for p in platforms}
-    custom_names = {str(p.get("name", "")).strip().casefold() for p in platforms if is_custom(p)}
-    custom_hosts = {_host(str(p.get("url", ""))) for p in platforms if is_custom(p)} - {""}
-    changed = False
-    for preset in DEFAULT_PLATFORMS:
-        if preset["id"] in ids:
-            continue
-        if preset["name"].casefold() in custom_names or _host(preset["url"]) in custom_hosts:
-            continue
-        platforms.append(dict(preset))
-        changed = True
-    return changed
+    name = name.strip()
+    if not name:
+        return False
+    for p in ws.get("platforms", []):
+        if p.get("id") == platform_id:
+            p["name"] = name
+            return True
+    return False
 
 
 def remove_platform(ws: dict[str, Any], platform_id: str) -> None:
@@ -285,8 +297,7 @@ def load() -> dict[str, Any]:
         return empty_data()
     if not isinstance(data, dict) or "workspaces" not in data:
         return empty_data()
-    for ws in data["workspaces"]:
-        ensure_presets(ws)
+    # 老工作区里已经存下的平台原样保留，不再自动往里补任何平台。
     return data
 
 

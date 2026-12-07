@@ -127,7 +127,7 @@ def test_存档读写往返(tmp_path, monkeypatch) -> None:
     assert again["workspaces"][0]["name"] == "游戏"
     assert again["workspaces"][0]["chrome_profile_dir"] == "Profile 6"
     assert again["workspaces"][0]["drafts"][0]["published"] == {"douyin": True}
-    assert len(again["workspaces"][0]["platforms"]) == len(store.DEFAULT_PLATFORMS)
+    assert again["workspaces"][0]["platforms"] == []
 
 
 def test_简介取第一句() -> None:
@@ -211,51 +211,86 @@ def test_网址自动补协议头() -> None:
     assert store.normalize_url("") == ""
 
 
-def test_自定义平台认得出来() -> None:
-    custom = store.new_platform("西瓜视频", "studio.ixigua.com")
-    assert custom["id"].startswith("custom-")
+def test_新工作区一个平台都不预置() -> None:
+    ws = store.new_workspace("游戏", "#2f6fd0", "Profile 6", "琉璃")
+    assert ws["platforms"] == []
+
+
+def test_自定义平台() -> None:
+    ws = store.new_workspace("游戏", "#2f6fd0", "Profile 6", "琉璃")
+    custom = store.add_custom_platform(ws, "西瓜视频", "studio.ixigua.com")
+    assert custom["kind"] == "custom"
     assert custom["name"] == "西瓜视频"
     assert custom["url"] == "https://studio.ixigua.com"
-    assert store.is_custom(custom)
+    assert ws["platforms"] == [custom]
 
-    for builtin in store.DEFAULT_PLATFORMS:
-        assert not store.is_custom(builtin), builtin["name"] + " 不该被当成自定义平台"
+
+def test_从目录新建平台且可以重复() -> None:
+    ws = store.new_workspace("房地产", "#2f8f5b", "Profile 1", "久遠")
+    first = store.add_platform(ws, "youtube")
+    second = store.add_platform(ws, "youtube")
+
+    assert first["id"] != second["id"], "同一个平台建两次必须是两个独立的按钮"
+    assert first["kind"] == second["kind"] == "youtube"
+    assert first["url"] == second["url"] == "https://studio.youtube.com/"
+    assert [p["name"] for p in ws["platforms"]] == ["YouTube", "YouTube 2"]
+    assert store.add_platform(ws, "youtube")["name"] == "YouTube 3"
+
+
+def test_平台改名() -> None:
+    ws = store.new_workspace("房地产", "#2f8f5b", "Profile 1", "久遠")
+    yt = store.add_platform(ws, "youtube")
+    assert store.rename_platform(ws, yt["id"], "  YouTube 中文 ")
+    assert yt["name"] == "YouTube 中文"
+    assert not store.rename_platform(ws, yt["id"], "   "), "空名字不收"
+    assert yt["name"] == "YouTube 中文"
+    # 改名后再建一个，默认名不会撞上
+    assert store.add_platform(ws, "youtube")["name"] == "YouTube"
+
+
+def test_目录里包含常用的十个平台() -> None:
+    names = {p["name"] for p in store.CATALOG}
+    for must in (
+        "抖音", "小红书", "微信视频号", "哔哩哔哩", "YouTube",
+        "Instagram", "TikTok", "X", "Facebook", "Threads",
+    ):
+        assert must in names, must
 
 
 def test_删平台会把草稿里的引用一起清掉() -> None:
     """留着悬空引用，草稿上会写着"选了 3 个平台"，进工作台却只有 2 个。"""
     ws = store.new_workspace("游戏", "#2f6fd0", "Profile 6", "琉璃")
-    custom = store.new_platform("西瓜视频", "studio.ixigua.com")
-    ws["platforms"].append(custom)
+    douyin = store.add_platform(ws, "douyin")
+    custom = store.add_custom_platform(ws, "西瓜视频", "studio.ixigua.com")
 
     draft = store.new_draft()
-    draft["selected"] = ["douyin", custom["id"]]
+    draft["selected"] = [douyin["id"], custom["id"]]
     draft["overrides"] = {custom["id"]: {"title": "西瓜专用", "summary": "", "tags": ""}}
-    draft["published"] = {"douyin": True, custom["id"]: True}
+    draft["published"] = {douyin["id"]: True, custom["id"]: True}
     ws["drafts"].append(draft)
     ws["records"].append(store.new_record("旧作品", "摘要。", ["西瓜视频"]))
 
     store.remove_platform(ws, custom["id"])
 
-    assert [p["id"] for p in ws["platforms"]] == [p["id"] for p in store.DEFAULT_PLATFORMS]
-    assert draft["selected"] == ["douyin"]
+    assert ws["platforms"] == [douyin]
+    assert draft["selected"] == [douyin["id"]]
     assert custom["id"] not in draft["overrides"]
     assert custom["id"] not in draft["published"]
-    assert draft["published"]["douyin"] is True
+    assert draft["published"][douyin["id"]] is True
     # 发布记录存的是平台名字，历史不该被改写
     assert ws["records"][0]["platforms"] == ["西瓜视频"]
 
 
-def test_自定义平台能存能读(tmp_path, monkeypatch) -> None:
+def test_平台能存能读(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("APPDATA", str(tmp_path))
     ws = store.new_workspace("游戏", "#2f6fd0", "Profile 6", "琉璃")
-    ws["platforms"].append(store.new_platform("Twitch", "dashboard.twitch.tv"))
+    store.add_platform(ws, "bilibili")
+    store.add_custom_platform(ws, "Twitch", "dashboard.twitch.tv")
     store.save({"version": 1, "workspaces": [ws]})
 
     again = store.load()["workspaces"][0]
-    assert len(again["platforms"]) == len(store.DEFAULT_PLATFORMS) + 1
-    assert again["platforms"][-1]["name"] == "Twitch"
-    assert store.is_custom(again["platforms"][-1])
+    assert [p["name"] for p in again["platforms"]] == ["哔哩哔哩", "Twitch"]
+    assert again["platforms"][-1]["kind"] == "custom"
 
 def test_同时只能开一个(tmp_path) -> None:
     """两个实例各存一份数据在内存里，谁后保存谁覆盖对方。
@@ -302,62 +337,33 @@ def test_锁文件放在数据目录里(tmp_path, monkeypatch) -> None:
     assert store.lock_file().name != store.data_file().name
 
 
-def _old_workspace_with_five() -> dict:
-    """国内五个平台时代建的工作区。"""
-    ws = store.new_workspace("游戏", "#2f6fd0", "Profile 6", "琉璃")
-    ws["platforms"] = [dict(p) for p in store.DEFAULT_PLATFORMS[:5]]
-    for p in ws["platforms"]:
-        p.pop("region")
-    return ws
-
-
-def test_老工作区打开时补上海外平台(tmp_path, monkeypatch) -> None:
+def test_老工作区存下的平台原样保留(tmp_path, monkeypatch) -> None:
+    """以前预置进去的平台已经存在存档里，不删也不再往里补。"""
     monkeypatch.setenv("APPDATA", str(tmp_path))
-    ws = _old_workspace_with_five()
-    ws["platforms"][0]["url"] = "https://creator.douyin.com/自己改过的"
+    ws = store.new_workspace("游戏", "#2f6fd0", "Profile 6", "琉璃")
+    ws["platforms"] = [
+        {"id": "douyin", "name": "抖音", "url": "https://creator.douyin.com/改过的"},
+        {"id": "bilibili", "name": "哔哩哔哩", "url": "https://member.bilibili.com/"},
+    ]
     draft = store.new_draft()
     draft["selected"] = ["douyin"]
     ws["drafts"].append(draft)
     store.save({"version": 1, "workspaces": [ws]})
 
     again = store.load()["workspaces"][0]
-    ids = [p["id"] for p in again["platforms"]]
-    assert ids == [p["id"] for p in store.DEFAULT_PLATFORMS]
-    assert again["platforms"][0]["url"].endswith("自己改过的"), "改过的网址不能被覆盖"
-    assert again["drafts"][0]["selected"] == ["douyin"], "草稿勾选不受影响"
+    assert [p["id"] for p in again["platforms"]] == ["douyin", "bilibili"]
+    assert again["platforms"][0]["url"].endswith("改过的")
+    assert again["drafts"][0]["selected"] == ["douyin"]
+    # 老平台还能照常新建同款，不会撞 id
+    assert store.add_platform(again, "douyin")["id"] != "douyin"
 
 
-def test_自己加过的同名平台不会再补一个重复的() -> None:
-    ws = _old_workspace_with_five()
-    mine = store.new_platform("youtube", "studio.youtube.com/channel/abc")
-    tt = store.new_platform("抖音国际版", "https://www.tiktok.com/")
-    ws["platforms"] += [mine, tt]
-
-    assert store.ensure_presets(ws)
-    names = [p["name"] for p in ws["platforms"]]
-    assert "YouTube" not in names, "已有同名自定义平台，不该再补"
-    assert "TikTok" not in names, "已有同域名自定义平台，不该再补"
-    assert "Instagram" in names
-    assert not store.ensure_presets(ws), "补过一次后不应再有改动"
-
-
-def test_平台按国内海外自定义分组() -> None:
-    ws = _old_workspace_with_five()
-    ws["platforms"].append(store.new_platform("Twitch", "twitch.tv"))
-    store.ensure_presets(ws)
-
-    groups = store.grouped(ws["platforms"])
-    assert [label for _, label, _ in groups] == ["国内", "海外", "自定义"]
-    assert groups[0][2][0]["name"] == "抖音"
-    assert groups[1][2][0]["name"] == "YouTube"
-    assert groups[2][2][0]["name"] == "Twitch"
-    # 排序后自定义一定在最后，哪怕它在存档里排在海外平台前面
-    assert store.ordered(ws["platforms"])[-1]["name"] == "Twitch"
-
-
-def test_预置平台网址都是网页且不重复() -> None:
-    ids = [p["id"] for p in store.DEFAULT_PLATFORMS]
+def test_平台目录网址都是网页且不重复() -> None:
+    ids = [p["id"] for p in store.CATALOG]
     assert len(ids) == len(set(ids))
-    for p in store.DEFAULT_PLATFORMS:
+    for p in store.CATALOG:
         assert p["url"].startswith("https://"), p["name"]
         assert p["region"] in {r for r, _ in store.REGIONS}
+    groups = store.catalog_grouped()
+    assert [label for _, label, _ in groups] == ["国内", "海外"]
+    assert sum(len(m) for _, _, m in groups) == len(store.CATALOG)

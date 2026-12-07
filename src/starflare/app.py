@@ -9,7 +9,7 @@ from __future__ import annotations
 import sys
 from typing import Any
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QPoint, Qt, QTimer
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -17,10 +17,12 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFormLayout,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
-    QLabel,
+    QInputDialog,
     QLineEdit,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
@@ -146,12 +148,73 @@ class WorkspaceDialog(QDialog):
         )
 
 
+class PlatformPicker(QFrame):
+    """点「新建发布平台」弹出来的大菜单。
+
+    最上面是「自定义平台」，下面按国内、海外列出平台目录。点一个就新建
+    一个对应的发布按钮，菜单收起。同一个平台可以反复点，建出好几个。
+    """
+
+    COLUMNS = 5
+
+    def __init__(self, parent: QWidget, on_pick, on_custom):
+        super().__init__(parent, Qt.WindowType.Popup)
+        self.setObjectName("platformPicker")
+        self.setStyleSheet(
+            "QFrame#platformPicker { background: " + theme.SURFACE + ";"
+            " border: 1px solid " + theme.BORDER_STRONG + "; border-radius: 10px; }"
+        )
+        self.setFixedWidth(680)
+
+        root = QVBoxLayout(self)
+        root.setContentsMargins(theme.S4, theme.S4, theme.S4, theme.S4)
+        root.setSpacing(theme.S2)
+
+        custom = ui.button("✎　自定义平台…　　填名字和入口网址，目录里没有的都能加", "ghost")
+        custom.setStyleSheet("text-align: left;")
+        custom.clicked.connect(lambda: (self.close(), on_custom()))
+        root.addWidget(custom)
+        root.addWidget(ui.separator())
+
+        for _, label, entries in store.catalog_grouped():
+            root.addWidget(ui.field_label(label))
+            grid = QGridLayout()
+            grid.setHorizontalSpacing(theme.S2)
+            grid.setVerticalSpacing(theme.S2)
+            for i, entry in enumerate(entries):
+                btn = ui.button(entry["name"], "toggle")
+                btn.setToolTip(entry["url"])
+                btn.clicked.connect(
+                    lambda _=False, kind=entry["id"]: (self.close(), on_pick(kind))
+                )
+                grid.addWidget(btn, i // self.COLUMNS, i % self.COLUMNS)
+            for c in range(self.COLUMNS):
+                grid.setColumnStretch(c, 1)
+            root.addLayout(grid)
+
+        root.addWidget(
+            ui.text("同一个平台可以建好几个。建好后双击按钮能改名，比如「YouTube 中文」。", "faint")
+        )
+
+    def popup_below(self, anchor: QWidget) -> None:
+        """贴在按钮下面弹出，放不下就往上翻，总之别跑出屏幕。"""
+        self.adjustSize()
+        pos = anchor.mapToGlobal(QPoint(0, anchor.height() + 4))
+        screen = anchor.screen().availableGeometry()
+        x = max(screen.left(), min(pos.x(), screen.right() - self.width()))
+        y = pos.y()
+        if y + self.height() > screen.bottom():
+            y = max(screen.top(), anchor.mapToGlobal(QPoint(0, 0)).y() - self.height() - 4)
+        self.move(x, y)
+        self.show()
+
+
 class CustomPlatformDialog(QDialog):
-    """新建或编辑一个自定义平台。"""
+    """新建一个自定义平台，或者改某个平台的名字和网址。"""
 
     def __init__(self, parent: QWidget, name: str = "", url: str = ""):
         super().__init__(parent)
-        self.setWindowTitle("编辑自定义平台" if name else "新建自定义平台")
+        self.setWindowTitle("编辑平台" if name else "新建自定义平台")
         self.setMinimumWidth(540)
 
         self.name_edit = QLineEdit(name)
@@ -215,7 +278,7 @@ class PlatformDialog(QDialog):
         self.setMinimumWidth(720)
         self.working: list[dict[str, Any]] = [dict(p) for p in ws.get("platforms", [])]
         self.removed: list[str] = []
-        self.editors: list[tuple[dict[str, Any], QLineEdit | None, QLineEdit]] = []
+        self.editors: list[tuple[dict[str, Any], QLineEdit, QLineEdit]] = []
 
         self.rows_holder = QWidget()
         self.rows_layout = QVBoxLayout(self.rows_holder)
@@ -235,9 +298,9 @@ class PlatformDialog(QDialog):
         tip = ui.card()
         tip.layout().addWidget(
             ui.text(
-                "预置平台（国内、海外）只填到创作中心首页。上传页的深层地址各家经常改，"
-                "没验证过的不写死在软件里。自定义平台可以随时删，预置的不能删——"
-                "用不上就在草稿里不勾它。",
+                "这里列的是这个工作区建过的所有发布平台，名字、网址都能改，也都能删。"
+                "网址填到创作中心首页就够了，上传页的深层地址各家经常改。"
+                "从平台目录里新建，在草稿页点「＋ 新建发布平台」。",
                 "muted",
                 wrap=True,
             )
@@ -270,10 +333,12 @@ class PlatformDialog(QDialog):
                 w.deleteLater()
         self.editors = []
 
-        for _, label, members in store.grouped(self.working):
-            self.rows_layout.addWidget(ui.field_label(label))
-            for platform in members:
-                self._add_row(platform)
+        if not self.working:
+            self.rows_layout.addWidget(
+                ui.text("还没有建任何发布平台。", "muted")
+            )
+        for platform in self.working:
+            self._add_row(platform)
 
         self.rows_layout.addStretch(1)
 
@@ -281,23 +346,14 @@ class PlatformDialog(QDialog):
         url_edit = QLineEdit(platform.get("url", ""))
         url_edit.setPlaceholderText("入口网址")
 
-        if store.is_custom(platform):
-            name_widget: QLineEdit | None = QLineEdit(platform.get("name", ""))
-            name_widget.setPlaceholderText("平台名称")
-            name_widget.setFixedWidth(150)
-            left: QWidget = name_widget
-            right: QWidget = ui.button("删除", "danger")
-            right.clicked.connect(lambda _=False, target=platform: self._remove(target))
-        else:
-            # 预置平台不给删：删了也没好处，用不上不勾它就是了。
-            name_widget = None
-            left = ui.text(platform.get("name", ""), "field")
-            left.setFixedWidth(150)
-            right = QLabel("")
-            right.setFixedWidth(56)
+        name_edit = QLineEdit(platform.get("name", ""))
+        name_edit.setPlaceholderText("平台名称")
+        name_edit.setFixedWidth(170)
+        delete = ui.button("删除", "danger")
+        delete.clicked.connect(lambda _=False, target=platform: self._remove(target))
 
-        self.editors.append((platform, name_widget, url_edit))
-        self.rows_layout.addWidget(ui.hbox(left, url_edit, right))
+        self.editors.append((platform, name_edit, url_edit))
+        self.rows_layout.addWidget(ui.hbox(name_edit, url_edit, delete))
 
     def _add_custom(self) -> None:
         dialog = CustomPlatformDialog(self)
@@ -309,11 +365,9 @@ class PlatformDialog(QDialog):
         self._rebuild()
 
     def _remove(self, platform: dict[str, Any]) -> None:
-        if not store.is_custom(platform):
-            return
         answer = QMessageBox.question(
             self,
-            "删除自定义平台",
+            "删除平台",
             "删除「"
             + platform.get("name", "")
             + "」？草稿里对它的勾选和单独写的文案会一起去掉，发布记录不受影响。",
@@ -328,7 +382,7 @@ class PlatformDialog(QDialog):
     def _collect(self) -> None:
         """重建行之前先把输入框里的内容收回副本，免得改了一半被刷掉。"""
         for platform, name_widget, url_edit in self.editors:
-            if name_widget is not None and name_widget.text().strip():
+            if name_widget.text().strip():
                 platform["name"] = name_widget.text().strip()
             platform["url"] = store.normalize_url(url_edit.text())
 
@@ -879,7 +933,15 @@ class MainWindow(QMainWindow):
         box = ui.card()
         layout = box.layout()
         layout.addWidget(ui.text("这次发布到", "subtitle"))
-        layout.addWidget(ui.text("点一下选中，再点取消", "faint"))
+        platforms = ws.setdefault("platforms", [])
+        layout.addWidget(
+            ui.text(
+                "单击选中，再点取消　·　双击改名　·　右键可改网址或删除"
+                if platforms
+                else "还没有发布平台。点下面的按钮，从列表里挑一个建出来。",
+                "faint",
+            )
+        )
 
         selected: list[str] = draft.setdefault("selected", [])
 
@@ -891,30 +953,55 @@ class MainWindow(QMainWindow):
             self.touch_draft()
             self._refresh_override_box()
 
-        add_btn = ui.button("＋　新建自定义平台", "ghost")
-        add_btn.setToolTip("加一个预置列表里没有的平台，填名字和入口网址就行")
-        add_btn.clicked.connect(lambda: self.add_custom_platform(draft))
+        add_btn = ui.button("＋　新建发布平台", "ghost")
+        add_btn.setToolTip("从常见平台里挑一个，或者自定义一个")
+        add_btn.clicked.connect(lambda: self._open_picker(add_btn, draft))
 
-        # 国内、海外、自定义分组排列。平台数量不固定，一行排不下要能换行，
-        # 否则多出来的会被挤出可视区。
-        groups = store.grouped(ws["platforms"])
-        for region, label, members in groups:
-            chips = []
-            for p in members:
-                btn = ui.toggle(p["name"], "toggle", p["id"] in selected)
-                btn.toggled.connect(lambda checked, pid=p["id"]: flip(checked, pid))
-                chips.append(btn)
-            if region == "custom":
-                chips.append(add_btn)
-            layout.addWidget(ui.field_label(label))
-            layout.addWidget(ui.flow(*chips))
-
-        if not any(region == "custom" for region, _, _ in groups):
-            layout.addWidget(ui.flow(add_btn))
+        # 按建的先后排。平台数量不固定，一行排不下要能换行，否则多出来的
+        # 会被挤出可视区。
+        chips: list[QWidget] = []
+        for p in platforms:
+            btn = ui.PlatformChip(
+                p["name"],
+                p["id"] in selected,
+                on_rename=lambda b, pid=p["id"]: self.rename_platform(b, pid),
+                on_menu=lambda b, pos, pid=p["id"]: self._platform_menu(b, pos, pid),
+            )
+            btn.toggled.connect(lambda checked, pid=p["id"]: flip(checked, pid))
+            chips.append(btn)
+        chips.append(add_btn)
+        layout.addWidget(ui.flow(*chips))
         return box
 
+    def _platform_by_id(self, pid: str) -> dict[str, Any] | None:
+        ws = self.ws
+        for p in (ws or {}).get("platforms", []):
+            if p["id"] == pid:
+                return p
+        return None
+
+    def _open_picker(self, anchor: QWidget, draft: dict[str, Any]) -> None:
+        picker = PlatformPicker(
+            self,
+            on_pick=lambda kind: self.add_platform(draft, kind),
+            on_custom=lambda: self.add_custom_platform(draft),
+        )
+        picker.popup_below(anchor)
+
+    def _adopt_new_platform(self, draft: dict[str, Any], platform: dict[str, Any]) -> None:
+        """新建的平台直接勾上——会去建它，多半就是这次要用。"""
+        draft.setdefault("selected", []).append(platform["id"])
+        self.touch_draft()
+        self._flush()
+        self.show_draft(draft["id"])
+
+    def add_platform(self, draft: dict[str, Any], kind: str) -> None:
+        ws = self.ws
+        if ws is None:
+            return
+        self._adopt_new_platform(draft, store.add_platform(ws, kind))
+
     def add_custom_platform(self, draft: dict[str, Any]) -> None:
-        """建一个自定义平台，并直接勾上——会去建它，多半就是这次要用。"""
         ws = self.ws
         if ws is None:
             return
@@ -922,12 +1009,57 @@ class MainWindow(QMainWindow):
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         name, url = dialog.values()
-        platform = store.new_platform(name, url)
-        ws["platforms"].append(platform)
-        draft.setdefault("selected", []).append(platform["id"])
-        self.touch_draft()
+        self._adopt_new_platform(draft, store.add_custom_platform(ws, name, url))
+
+    def rename_platform(self, chip: QWidget, pid: str) -> None:
+        """双击平台按钮改名，比如把 YouTube 改成「YouTube 中文」。"""
+        ws = self.ws
+        platform = self._platform_by_id(pid)
+        if ws is None or platform is None:
+            return
+        name, ok = QInputDialog.getText(
+            self, "平台改名", "按钮上显示的名字：", text=platform.get("name", "")
+        )
+        if not ok or not store.rename_platform(ws, pid, name):
+            return
+        chip.setText(platform["name"])
         self._flush()
-        self.show_draft(draft["id"])
+        self._refresh_override_box()
+
+    def _platform_menu(self, chip: QWidget, pos: QPoint, pid: str) -> None:
+        ws = self.ws
+        draft = self.draft
+        platform = self._platform_by_id(pid)
+        if ws is None or draft is None or platform is None:
+            return
+        menu = QMenu(self)
+        rename = menu.addAction("改名…")
+        edit = menu.addAction("修改名称和入口网址…")
+        menu.addSeparator()
+        delete = menu.addAction("删除这个平台")
+        chosen = menu.exec(pos)
+
+        if chosen is rename:
+            self.rename_platform(chip, pid)
+        elif chosen is edit:
+            dialog = CustomPlatformDialog(self, platform.get("name", ""), platform.get("url", ""))
+            if dialog.exec() == QDialog.DialogCode.Accepted:
+                name, url = dialog.values()
+                store.rename_platform(ws, pid, name)
+                platform["url"] = url
+                self._flush()
+                self.show_draft(draft["id"])
+        elif chosen is delete:
+            answer = QMessageBox.question(
+                self,
+                "删除平台",
+                "删除「" + platform.get("name", "") + "」？所有草稿里对它的勾选和"
+                "单独写的文案会一起去掉，发布记录不受影响。",
+            )
+            if answer == QMessageBox.StandardButton.Yes:
+                store.remove_platform(ws, pid)
+                self._flush()
+                self.show_draft(draft["id"])
 
     def _override_card(self) -> QWidget:
         box = ui.card()
@@ -966,7 +1098,7 @@ class MainWindow(QMainWindow):
         current = self.override_box.currentData()
         self.override_box.blockSignals(True)
         self.override_box.clear()
-        for p in store.ordered(ws["platforms"]):
+        for p in ws["platforms"]:
             if p["id"] in draft.get("selected", []):
                 self.override_box.addItem(p["name"], p["id"])
         if current:
@@ -1026,7 +1158,7 @@ class MainWindow(QMainWindow):
             self.show_home()
             return
         selected = [
-            p for p in store.ordered(ws["platforms"]) if p["id"] in draft.get("selected", [])
+            p for p in ws["platforms"] if p["id"] in draft.get("selected", [])
         ]
         if not selected:
             QMessageBox.information(
