@@ -210,6 +210,20 @@ def qss(accent: str = DEFAULT_ACCENT) -> str:
         background: {TEXT}; color: #ffffff; border: none;
         border-radius: 6px; padding: 6px 9px;
     }}
+
+    /* 右键菜单：和提示框一样黑底白字。上面 QWidget 统一给了深色字，
+       不单独写的话菜单会变成黑底黑字。 */
+    QMenu {{
+        background: {TEXT}; color: #ffffff;
+        border: 1px solid #000000; border-radius: 8px; padding: 6px;
+    }}
+    QMenu::item {{
+        background: transparent; color: #ffffff;
+        padding: 7px 22px 7px 14px; border-radius: 5px;
+    }}
+    QMenu::item:selected {{ background: rgba(255,255,255,0.16); }}
+    QMenu::item:disabled {{ color: rgba(255,255,255,0.4); }}
+    QMenu::separator {{ height: 1px; background: rgba(255,255,255,0.18); margin: 5px 8px; }}
     """
 
 
