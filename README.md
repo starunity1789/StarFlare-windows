@@ -130,7 +130,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1     # 免安�
 powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1   # 安装版
 ```
 
-第一条输出 `dist\StarFlare\`（约 83 MB），第二条输出 `release\闪星者-安装版-2.2.0.exe`
+第一条输出 `dist\StarFlare\`（约 83 MB），第二条输出 `release\闪星者-安装版-2.3.0.exe`
 （约 24 MB）。安装版装在用户目录，不需要管理员权限，卸载不会删除 `%APPDATA%\StarFlare`。
 
 打包脚本会做两件事，任一不过就中止，不会给你一个坏包：
